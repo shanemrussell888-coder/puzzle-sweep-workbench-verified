@@ -1,0 +1,799 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: |
+    Puzzle Sweep Workbench API. IMPORTANT SECURITY RULE: no endpoint in this API
+    ever accepts a private key. All key handling and signing happens client-side.
+    The server only provides public blockchain data (cross-validated across
+    multiple independent sources), the puzzle activity monitor, and broadcasting
+    of already-signed transactions.
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: chain
+    description: Cross-validated public blockchain data
+  - name: puzzles
+    description: Bitcoin 1000 puzzle registry and activity monitor
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /chain/sources:
+    get:
+      operationId: getChainSources
+      tags: [chain]
+      summary: Health and block height of every blockchain data source
+      responses:
+        "200":
+          description: Source health report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceHealthReport"
+
+  /chain/address/{address}:
+    get:
+      operationId: getAddressData
+      tags: [chain]
+      summary: Balance and UTXOs for an address, cross-validated across 3+ sources
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cross-validated address data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddressReport"
+        "400":
+          description: Invalid address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /chain/tx/{txid}/hex:
+    get:
+      operationId: getRawTransaction
+      tags: [chain]
+      summary: Raw transaction hex, hash-verified against the txid and cross-checked across sources
+      parameters:
+        - name: txid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Verified raw transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RawTxReport"
+        "400":
+          description: Invalid txid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /chain/fees:
+    get:
+      operationId: getFeeEstimates
+      tags: [chain]
+      summary: Fee rate estimates from 3+ sources with consensus and mempool pressure
+      responses:
+        "200":
+          description: Fee report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeeReport"
+
+  /chain/broadcast:
+    post:
+      operationId: broadcastTransaction
+      tags: [chain]
+      summary: Broadcast an already-signed raw transaction to selected endpoints
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BroadcastInput"
+      responses:
+        "200":
+          description: Per-endpoint broadcast results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BroadcastReport"
+        "400":
+          description: Invalid transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /chain/tx/{txid}/status:
+    get:
+      operationId: getTransactionStatus
+      tags: [chain]
+      summary: Track a broadcast transaction (mempool / confirmed / replaced) across sources
+      parameters:
+        - name: txid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Status report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TxStatusReport"
+
+  /puzzles:
+    get:
+      operationId: listPuzzles
+      tags: [puzzles]
+      summary: All 160 puzzles with latest monitored on-chain status
+      responses:
+        "200":
+          description: Puzzle list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PuzzleStatus"
+
+  /puzzles/{number}:
+    get:
+      operationId: getPuzzle
+      tags: [puzzles]
+      summary: Single puzzle with its activity history
+      parameters:
+        - name: number
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Puzzle detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PuzzleDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /monitor/summary:
+    get:
+      operationId: getMonitorSummary
+      tags: [puzzles]
+      summary: Dashboard summary of the activity monitor
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorSummary"
+
+  /monitor/alerts:
+    get:
+      operationId: listAlerts
+      tags: [puzzles]
+      summary: Recent monitor alerts, newest first
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: unacknowledgedOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MonitorAlert"
+
+  /monitor/alerts/{id}/acknowledge:
+    post:
+      operationId: acknowledgeAlert
+      tags: [puzzles]
+      summary: Mark an alert as acknowledged
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated alert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorAlert"
+
+  /monitor/runs:
+    get:
+      operationId: listScanRuns
+      tags: [puzzles]
+      summary: Recent scan runs
+      responses:
+        "200":
+          description: Runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScanRun"
+
+  /monitor/scan:
+    post:
+      operationId: triggerScan
+      tags: [puzzles]
+      summary: Start a scan of all puzzle addresses now (runs in background)
+      responses:
+        "202":
+          description: Scan started (or already running)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanRun"
+
+  /monitor/settings:
+    get:
+      operationId: getMonitorSettings
+      tags: [puzzles]
+      summary: Monitor schedule settings
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorSettings"
+    put:
+      operationId: updateMonitorSettings
+      tags: [puzzles]
+      summary: Update monitor schedule settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MonitorSettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorSettings"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    SourceStatus:
+      type: object
+      required: [source, label, ok, latencyMs]
+      properties:
+        source:
+          type: string
+          description: Source id, e.g. mempool, blockstream, blockchain_info, blockcypher
+        label:
+          type: string
+        ok:
+          type: boolean
+        latencyMs:
+          type: integer
+        blockHeight:
+          type: ["integer", "null"]
+        error:
+          type: ["string", "null"]
+
+    SourceHealthReport:
+      type: object
+      required: [sources, consensusHeight, heightsAgree, checkedAt]
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceStatus"
+        consensusHeight:
+          type: ["integer", "null"]
+        heightsAgree:
+          type: boolean
+          description: True when all responding sources are within 1 block of each other
+        checkedAt:
+          type: string
+          format: date-time
+
+    Utxo:
+      type: object
+      required: [txid, vout, valueSats, confirmed, sources, scriptPubKey]
+      properties:
+        txid:
+          type: string
+        vout:
+          type: integer
+        valueSats:
+          type: string
+          description: Satoshi amount as a decimal string (never a float)
+        confirmed:
+          type: boolean
+        blockHeight:
+          type: ["integer", "null"]
+        scriptPubKey:
+          type: string
+          description: Hex scriptPubKey of the output
+        sources:
+          type: array
+          description: Which sources reported this exact UTXO with this exact value
+          items:
+            type: string
+
+    AddressSourceView:
+      type: object
+      required: [source, label, ok]
+      properties:
+        source:
+          type: string
+        label:
+          type: string
+        ok:
+          type: boolean
+        error:
+          type: ["string", "null"]
+        confirmedBalanceSats:
+          type: ["string", "null"]
+        mempoolBalanceDeltaSats:
+          type: ["string", "null"]
+        txCount:
+          type: ["integer", "null"]
+        utxoCount:
+          type: ["integer", "null"]
+        spentOutputCount:
+          type: ["integer", "null"]
+        mempoolSpendCount:
+          type: ["integer", "null"]
+
+    AddressReport:
+      type: object
+      required: [address, sources, utxos, agreement, discrepancies, totalSats, pubkeyExposed, mempoolSpendDetected, checkedAt]
+      properties:
+        address:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/AddressSourceView"
+        utxos:
+          type: array
+          description: UTXOs reported by at least 2 sources with identical values
+          items:
+            $ref: "#/components/schemas/Utxo"
+        agreement:
+          type: string
+          enum: [full, majority, conflict, insufficient]
+          description: full = all responding sources agree; majority = at least 2 agree; conflict = no 2 sources agree; insufficient = fewer than 2 sources responded
+        discrepancies:
+          type: array
+          items:
+            type: string
+        totalSats:
+          type: string
+        pubkeyExposed:
+          type: boolean
+        exposedPubkey:
+          type: ["string", "null"]
+        mempoolSpendDetected:
+          type: boolean
+          description: Someone is currently spending from this address in the mempool
+        checkedAt:
+          type: string
+          format: date-time
+
+    RawTxSourceView:
+      type: object
+      required: [source, label, ok, hashMatches]
+      properties:
+        source:
+          type: string
+        label:
+          type: string
+        ok:
+          type: boolean
+        hashMatches:
+          type: boolean
+        error:
+          type: ["string", "null"]
+
+    RawTxReport:
+      type: object
+      required: [txid, hex, verified, sources]
+      properties:
+        txid:
+          type: string
+        hex:
+          type: ["string", "null"]
+        verified:
+          type: boolean
+          description: Double-SHA256 of the stripped tx equals the txid and at least 2 sources returned identical bytes
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/RawTxSourceView"
+
+    FeeSourceView:
+      type: object
+      required: [source, label, ok]
+      properties:
+        source:
+          type: string
+        label:
+          type: string
+        ok:
+          type: boolean
+        error:
+          type: ["string", "null"]
+        fastest:
+          type: ["number", "null"]
+        halfHour:
+          type: ["number", "null"]
+        hour:
+          type: ["number", "null"]
+        economy:
+          type: ["number", "null"]
+
+    FeeReport:
+      type: object
+      required: [sources, consensus, spread, checkedAt]
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeeSourceView"
+        consensus:
+          $ref: "#/components/schemas/FeeConsensus"
+        spread:
+          type: string
+          enum: [tight, moderate, wide, insufficient]
+        mempoolVsize:
+          type: ["integer", "null"]
+        mempoolTxCount:
+          type: ["integer", "null"]
+        nextBlockMinFee:
+          type: ["number", "null"]
+        nextBlockMedianFee:
+          type: ["number", "null"]
+        checkedAt:
+          type: string
+          format: date-time
+
+    FeeConsensus:
+      type: object
+      required: [fastest, halfHour, hour, economy]
+      properties:
+        fastest:
+          type: number
+          description: Highest (most conservative) of the sources' next-block estimates, sat/vB
+        halfHour:
+          type: number
+        hour:
+          type: number
+        economy:
+          type: number
+
+    BroadcastInput:
+      type: object
+      required: [hex, targets, acknowledgePublicMempoolRisk]
+      properties:
+        hex:
+          type: string
+        targets:
+          type: array
+          items:
+            type: string
+            enum: [mempool, blockstream, blockcypher]
+        acknowledgePublicMempoolRisk:
+          type: boolean
+          description: Must be true. Confirms the user understands public broadcast exposes the public key to front-running bots.
+
+    BroadcastResult:
+      type: object
+      required: [target, label, ok]
+      properties:
+        target:
+          type: string
+        label:
+          type: string
+        ok:
+          type: boolean
+        txid:
+          type: ["string", "null"]
+        error:
+          type: ["string", "null"]
+
+    BroadcastReport:
+      type: object
+      required: [txid, results, anyAccepted]
+      properties:
+        txid:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/BroadcastResult"
+        anyAccepted:
+          type: boolean
+
+    TxStatusSourceView:
+      type: object
+      required: [source, label, ok, state]
+      properties:
+        source:
+          type: string
+        label:
+          type: string
+        ok:
+          type: boolean
+        state:
+          type: string
+          enum: [unknown, mempool, confirmed, not_found]
+        blockHeight:
+          type: ["integer", "null"]
+        error:
+          type: ["string", "null"]
+
+    TxStatusReport:
+      type: object
+      required: [txid, state, sources, checkedAt]
+      properties:
+        txid:
+          type: string
+        state:
+          type: string
+          enum: [unknown, mempool, confirmed, not_found]
+        confirmations:
+          type: ["integer", "null"]
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/TxStatusSourceView"
+        checkedAt:
+          type: string
+          format: date-time
+
+    PuzzleStatus:
+      type: object
+      required: [number, address, bits, rangeStartHex, rangeEndHex, rewardBtc, solved, pubkeyExposed, balanceSats, mempoolActivity, riskLevel]
+      properties:
+        number:
+          type: integer
+        address:
+          type: string
+        bits:
+          type: integer
+        rangeStartHex:
+          type: string
+        rangeEndHex:
+          type: string
+        rewardBtc:
+          type: string
+        solved:
+          type: boolean
+          description: True if the private key is publicly known or the address has been swept
+        privateKeyHex:
+          type: ["string", "null"]
+          description: Publicly known private key (solved puzzles only)
+        pubkeyExposed:
+          type: boolean
+        publicKeyHex:
+          type: ["string", "null"]
+        balanceSats:
+          type: ["string", "null"]
+        txCount:
+          type: ["integer", "null"]
+        mempoolActivity:
+          type: boolean
+        lastActivityAt:
+          type: ["string", "null"]
+          format: date-time
+        lastCheckedAt:
+          type: ["string", "null"]
+          format: date-time
+        sourcesAgree:
+          type: ["boolean", "null"]
+        riskLevel:
+          type: string
+          enum: [solved, critical, high, elevated, normal]
+          description: critical = unsolved with exposed pubkey or mempool spend; high = unsolved and bits <= 80 with exposed pubkey; elevated = activity seen recently; normal otherwise
+
+    PuzzleEvent:
+      type: object
+      required: [id, puzzleNumber, kind, severity, message, createdAt]
+      properties:
+        id:
+          type: integer
+        puzzleNumber:
+          type: integer
+        kind:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        message:
+          type: string
+        txid:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    PuzzleDetail:
+      type: object
+      required: [puzzle, events]
+      properties:
+        puzzle:
+          $ref: "#/components/schemas/PuzzleStatus"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/PuzzleEvent"
+
+    MonitorAlert:
+      type: object
+      required: [id, puzzleNumber, kind, severity, message, acknowledged, createdAt]
+      properties:
+        id:
+          type: integer
+        puzzleNumber:
+          type: integer
+        kind:
+          type: string
+          description: new_transaction, balance_change, pubkey_exposed, mempool_spend, source_conflict, solved
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        message:
+          type: string
+        txid:
+          type: ["string", "null"]
+        acknowledged:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    ScanRun:
+      type: object
+      required: [id, status, startedAt, addressesChecked, alertsRaised]
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          enum: [running, completed, failed]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: ["string", "null"]
+          format: date-time
+        addressesChecked:
+          type: integer
+        alertsRaised:
+          type: integer
+        error:
+          type: ["string", "null"]
+        sourcesUsed:
+          type: array
+          items:
+            type: string
+
+    MonitorSummary:
+      type: object
+      required: [totalPuzzles, solvedCount, unsolvedCount, exposedUnsolvedCount, unacknowledgedAlerts, criticalAlerts, remainingRewardBtc, monitorEnabled, intervalMinutes]
+      properties:
+        totalPuzzles:
+          type: integer
+        solvedCount:
+          type: integer
+        unsolvedCount:
+          type: integer
+        exposedUnsolvedCount:
+          type: integer
+        unacknowledgedAlerts:
+          type: integer
+        criticalAlerts:
+          type: integer
+        remainingRewardBtc:
+          type: string
+        lastScan:
+          oneOf:
+            - $ref: "#/components/schemas/ScanRun"
+            - type: "null"
+        nextScanAt:
+          type: ["string", "null"]
+          format: date-time
+        monitorEnabled:
+          type: boolean
+        intervalMinutes:
+          type: integer
+        easiestUnsolved:
+          type: ["integer", "null"]
+          description: Lowest-numbered unsolved puzzle
+
+    MonitorSettings:
+      type: object
+      required: [enabled, intervalMinutes]
+      properties:
+        enabled:
+          type: boolean
+        intervalMinutes:
+          type: integer
+
+    MonitorSettingsInput:
+      type: object
+      required: [enabled, intervalMinutes]
+      properties:
+        enabled:
+          type: boolean
+        intervalMinutes:
+          type: integer
+          minimum: 10
+          maximum: 1440

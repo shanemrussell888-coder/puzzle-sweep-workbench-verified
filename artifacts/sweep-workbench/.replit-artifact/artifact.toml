@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Puzzle Sweep Workbench"
+description = "A security-focused Bitcoin tool for Bitcoin 1000 puzzle solvers. Verifies a discovered private key in any format, derives every address type, builds and signs a raw sweep transaction fully client-side (offline capable), shows a labelled byte-by-byte breakdown of the raw transaction, cross-validates chain data across three public sources, and monitors all puzzle addresses for activity and public-key exposure."
+version = "1.0.0"
+id = "artifacts/sweep-workbench"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22859
+
+[services.development]
+run = "pnpm --filter @workspace/sweep-workbench run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/sweep-workbench", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/sweep-workbench/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22859"
+BASE_PATH = "/"

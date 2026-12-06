@@ -1,0 +1,2 @@
+- [Security model](security-model.md) — keys never leave browser; private pool submission default; 3+ source cross-check
+- [Data source quirks](data-sources.md) — mempool.space flaky from server; body-read timeouts; BlockCypher low quota
