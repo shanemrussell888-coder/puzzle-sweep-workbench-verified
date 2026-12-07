@@ -7,7 +7,7 @@
  * them before you publish, and replace "The Puzzle Sweep Workbench Authors" (in
  * lib/btc-core/src/legal.ts) with your legal name or entity.
  */
-import { APP_NAME, COPYRIGHT_NOTICE, COPYRIGHT_OWNER, TERMS_VERSION } from "@workspace/btc-core";
+import { APP_NAME, COPYRIGHT_NOTICE, COPYRIGHT_OWNER, TERMS_VERSION } from "@workspace/btc-core/legal";
 
 export interface ContentSection {
   id: string;

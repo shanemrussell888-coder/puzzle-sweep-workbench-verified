@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, GraduationCap, Hammer, HelpCircle, Search, ShieldCheck } from "lucide-react";
 import { useWorkbench } from "@/context/workbench";
@@ -6,6 +6,8 @@ import { SweepBuilder } from "@/pages/build";
 import { ACCENTS, PageHeader, Panel } from "@/components/kit";
 import { COMMON_MISTAKES, FAQ, GLOSSARY, STEP_LESSONS } from "@/content/practice";
 import { cn } from "@/lib/utils";
+import { navigateTabs } from "@/lib/tab-navigation";
+import { useAnalytics } from "@/hooks/use-analytics";
 
 type Tab = "start" | "builder" | "glossary" | "faq";
 const TAB_KEY = "pswb.practice.tab";
@@ -17,6 +19,8 @@ const TABS: { id: Tab; label: string; icon: typeof BookOpen }[] = [
 ];
 
 export default function Practice() {
+  const tabId = useId();
+  const track = useAnalytics();
   const { heldKey } = useWorkbench();
   const [tab, setTabState] = useState<Tab>(() => {
     // Returning with a practice key loaded (e.g. from the Decoder) goes straight back to the builder
@@ -24,11 +28,13 @@ export default function Practice() {
     try { const v = sessionStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "start"; } catch { return "start"; }
   });
   const setTab = (t: Tab) => {
+    if (t !== tab) track({ name: "practice_section_selected", section: t });
     setTabState(t);
     try { sessionStorage.setItem(TAB_KEY, t); } catch { /* storage blocked */ }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const goToStep = (id: string) => {
+    if (tab !== "builder") track({ name: "practice_section_selected", section: "builder" });
     setTabState("builder");
     try { sessionStorage.setItem(TAB_KEY, "builder"); } catch { /* storage blocked */ }
     setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
@@ -40,22 +46,28 @@ export default function Practice() {
         Rehearse the whole process with 10 sample keys and made-up coins. Every step is explained in plain language, and nothing you build here can ever be broadcast.
       </PageHeader>
 
-      <div className="mb-5 flex flex-wrap gap-1.5 rounded-lg border-2 border-border bg-background/95 p-1.5 backdrop-blur" role="tablist" data-testid="practice-tabs">
+      <div className="mb-5 flex flex-wrap gap-1.5 rounded-lg border-2 border-border bg-background/95 p-1.5 backdrop-blur" role="tablist" aria-label="Practice sections" onKeyDown={navigateTabs} data-testid="practice-tabs">
         {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} data-testid={"tab-" + t.id}
+          <button key={t.id} id={`${tabId}-tab-${t.id}`} aria-controls={`${tabId}-panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} data-testid={"tab-" + t.id}
             className={cn("inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold transition-colors sm:flex-none", tab === t.id ? "bg-pass text-on-status" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
             <t.icon className="size-4" />{t.label}
           </button>
         ))}
       </div>
 
-      {tab === "start" && <StartHere onStart={() => setTab("builder")} onStep={goToStep} onGlossary={() => setTab("glossary")} />}
+      <div id={`${tabId}-panel-start`} role="tabpanel" aria-labelledby={`${tabId}-tab-start`} hidden={tab !== "start"} tabIndex={0}>
+        {tab === "start" && <StartHere onStart={() => setTab("builder")} onStep={goToStep} onGlossary={() => setTab("glossary")} />}
+      </div>
       {/* Kept mounted so switching tabs doesn't lose the transaction being built */}
-      <div hidden={tab !== "builder"} data-testid="panel-practice-builder">
+      <div id={`${tabId}-panel-builder`} role="tabpanel" aria-labelledby={`${tabId}-tab-builder`} hidden={tab !== "builder"} tabIndex={0} data-testid="panel-practice-builder">
         <SweepBuilder practice />
       </div>
-      {tab === "glossary" && <Glossary />}
-      {tab === "faq" && <MistakesFaq onStart={() => setTab("builder")} />}
+      <div id={`${tabId}-panel-glossary`} role="tabpanel" aria-labelledby={`${tabId}-tab-glossary`} hidden={tab !== "glossary"} tabIndex={0}>
+        {tab === "glossary" && <Glossary />}
+      </div>
+      <div id={`${tabId}-panel-faq`} role="tabpanel" aria-labelledby={`${tabId}-tab-faq`} hidden={tab !== "faq"} tabIndex={0}>
+        {tab === "faq" && <MistakesFaq onStart={() => setTab("builder")} />}
+      </div>
     </div>
   );
 }
@@ -130,7 +142,7 @@ function StartHere({ onStart, onStep, onGlossary }: { onStart: () => void; onSte
                   ["Checks", "All the same checks", "All the same checks"],
                   ["Last step", "Open in Decoder", "Private pool submission or public broadcast"],
                   ["Risk", "None", "Irreversible. Front-running risk for low-bit puzzle keys"],
-                ].map(([a, b, c]) => <tr key={a}><td className="py-1.5 pr-3 font-semibold">{a}</td><td className="py-1.5 pr-3">{b}</td><td className="py-1.5">{c}</td></tr>)}
+                ].map(([a, b, c]) => <tr key={a}><th scope="row" className="py-1.5 pr-3 text-left font-semibold">{a}</th><td className="py-1.5 pr-3">{b}</td><td className="py-1.5">{c}</td></tr>)}
               </tbody>
             </table>
           </div>
@@ -152,10 +164,11 @@ function Glossary() {
   useEffect(() => { window.scrollTo({ top: 0 }); }, []);
   return (
     <div className="space-y-4">
+      <label htmlFor="glossary-search" className="block text-[12.5px] font-semibold">Search glossary</label>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-md">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search terms, e.g. UTXO, witness, fee" data-testid="input-glossary-search"
+          <input id="glossary-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search terms, e.g. UTXO, witness, fee" data-testid="input-glossary-search"
             className="h-10 w-full rounded-md border-2 border-input bg-background pl-9 pr-3 text-[13.5px] outline-none focus:border-primary" />
         </div>
         <span className="text-[12.5px] text-muted-foreground">{total} term{total === 1 ? "" : "s"}. Each has a plain explanation, and where useful the technical detail.</span>

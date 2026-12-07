@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Switch } from "@/components/ui/switch";
 import { Dot } from "@/components/kit";
 import { cn } from "@/lib/utils";
+import { useAnalytics } from "@/hooks/use-analytics";
 
 const NAV = [
   { href: "/", label: "Command", icon: Gauge },
@@ -66,6 +67,7 @@ function KeyChip() {
 }
 
 function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const track = useAnalytics();
   const { offline, setOffline, autoWipeMinutes, setAutoWipeMinutes, heldKey, wipeKey, theme, setTheme, themeSchedule, setThemeSchedule, resolvedTheme } = useWorkbench();
   const [draft, setDraft] = useState(String(autoWipeMinutes));
   const n = Number(draft);
@@ -94,7 +96,11 @@ function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
                   type="button"
                   role="radio"
                   aria-checked={theme === value}
-                  onClick={() => setTheme(value)}
+                  onClick={() => {
+                    if (theme === value) return;
+                    setTheme(value);
+                    track({ name: "theme_changed", theme: value });
+                  }}
                   data-testid={`button-theme-${value}`}
                   className={`flex items-center justify-center gap-1.5 rounded px-2 py-1.5 text-[12.5px] font-medium transition-colors ${theme === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
@@ -179,9 +185,9 @@ export function Footer() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
-  const { offline } = useWorkbench();
+  const { offline, browserOnline } = useWorkbench();
   const [settings, setSettings] = useState(false);
-  const health = useHealthCheck({ query: { enabled: !offline, queryKey: getHealthCheckQueryKey(), refetchInterval: 60000 } });
+  const health = useHealthCheck({ query: { enabled: !offline && browserOnline, queryKey: getHealthCheckQueryKey(), refetchInterval: 60000 } });
   const apiTone = offline ? "neutral" : health.isError ? "fail" : health.data ? "pass" : "warn";
   const isActive = (href: string) => (href === "/" ? location === "/" : location.startsWith(href));
 

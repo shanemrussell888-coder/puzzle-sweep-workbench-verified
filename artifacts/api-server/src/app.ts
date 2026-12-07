@@ -1,10 +1,10 @@
 import express, { type Express } from "express";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { serializeRequestLog } from "./lib/request-log";
+import { publicPages } from "./lib/public-pages";
 import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./middlewares/clerkProxyMiddleware";
@@ -45,13 +45,8 @@ app.use("/api", (_req, res) => {
 
 if (process.env.NODE_ENV === "production") {
   const publicDir = fileURLToPath(new URL("../../sweep-workbench/dist/public/", import.meta.url));
-  app.use(express.static(publicDir, { index: false }));
-  app.get("/{*path}", (req, res, next) => {
-    // Missing assets must stay 404s, not receive the HTML shell.
-    if (path.extname(req.path) || !req.accepts("html")) return next();
-    res.set("Cache-Control", "no-cache");
-    res.sendFile(path.join(publicDir, "index.html"));
-  });
+  const manifestPath = fileURLToPath(new URL("../../sweep-workbench/dist/public-pages.json", import.meta.url));
+  app.use(publicPages(publicDir, manifestPath));
 }
 
 export default app;

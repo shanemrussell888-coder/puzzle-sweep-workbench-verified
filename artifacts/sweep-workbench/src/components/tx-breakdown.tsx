@@ -97,7 +97,7 @@ export function TxBreakdownView({ breakdown }: { breakdown: TxBreakdown }) {
         </div>
         <div className="max-h-72 overflow-auto rounded-md border border-border bg-code-bg p-3 font-mono text-[12.5px] leading-[1.9] break-all" data-testid="hex-strip">
           {breakdown.fields.map((f) => (
-            <span
+            <button type="button" aria-label={`Select ${f.label}`}
               key={f.id}
               onMouseEnter={() => setHover(f.id)}
               onMouseLeave={() => setHover(null)}
@@ -112,7 +112,7 @@ export function TxBreakdownView({ breakdown }: { breakdown: TxBreakdown }) {
               }}
             >
               {f.hex}
-            </span>
+            </button>
           ))}
         </div>
         <div className="mt-2 min-h-[42px] rounded-md border border-border bg-card px-3 py-2 text-[12.5px]">
@@ -204,15 +204,22 @@ function FieldRows({ field, depth, active, open, setOpen, setHover, select }: {
         data-testid={"field-row-" + field.id}
         onMouseEnter={() => depth === 0 && setHover(field.id)}
         onMouseLeave={() => depth === 0 && setHover(null)}
-        onClick={() => (hasKids ? setOpen((o) => ({ ...o, [field.id]: !o[field.id] })) : depth === 0 && select(field.id))}
-        className={cn("cursor-pointer border-t border-border/70 align-top transition-colors", isActive ? "bg-secondary" : "hover:bg-muted/50")}
+        className={cn("border-t border-border/70 align-top transition-colors", isActive ? "bg-secondary" : "hover:bg-muted/50")}
         style={{ boxShadow: "inset 3px 0 0 " + catColor(field.category, isActive ? 1 : 0.7) }}
       >
         <td className="px-3 py-1.5" style={{ paddingLeft: 12 + depth * 18 }}>
           <div className="flex items-start gap-1">
-            {hasKids ? <ChevronRight className={cn("mt-0.5 size-3.5 shrink-0 transition-transform", isOpen && "rotate-90")} /> : <span className="w-3.5 shrink-0" />}
             <div>
-              <div className="font-medium">{field.label}</div>
+              {hasKids || depth === 0 ? (
+                <button type="button" className="inline-flex items-center gap-1 rounded text-left font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  aria-label={hasKids ? `${field.label} details` : `Select ${field.label}`}
+                  aria-expanded={hasKids ? isOpen : undefined}
+                  aria-controls={hasKids && isOpen ? field.children!.map((c) => "field-row-" + c.id).join(" ") : undefined}
+                  onClick={() => hasKids ? setOpen((o) => ({ ...o, [field.id]: !o[field.id] })) : select(field.id)}>
+                  {hasKids && <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", isOpen && "rotate-90")} />}
+                  {field.label}
+                </button>
+              ) : <div className="font-medium">{field.label}</div>}
               <div className="max-w-xs text-[11.5px] text-muted-foreground">{field.description}</div>
             </div>
           </div>

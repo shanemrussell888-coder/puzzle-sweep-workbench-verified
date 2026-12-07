@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { KeyRound, Loader2, Lock, Radio } from "lucide-react";
 import { convertPublicKey, encryptBip38, type KeyFormat, type ParseKeyResult } from "@workspace/btc-core";
@@ -7,6 +7,7 @@ import { KeyInput } from "@/components/key-input";
 import { KeyCard, KeyTag, KEY_COLORS, type KeyColor } from "@/components/key-card";
 import { Banner, EmptyState, MessageList, PageHeader, Panel, Pill } from "@/components/kit";
 import { cn } from "@/lib/utils";
+import { navigateTabs } from "@/lib/tab-navigation";
 
 /** Which colour each input format uses, so the "detected as" tag matches its output card. */
 const FORMAT_COLOR: Record<KeyFormat, KeyColor> = {
@@ -30,6 +31,7 @@ const TIPS = {
 };
 
 export default function Keys() {
+  const tabId = useId();
   const [tab, setTab] = useState<"private" | "public">("private");
   return (
     <div className="space-y-5">
@@ -37,9 +39,9 @@ export default function Keys() {
         Convert a private key or a public key into all of its other forms: hex, decimal, binary, WIF, Base64, BIP38 and more. Every result is worked out in your browser. Each colour is one form; tap "What's this?" on any card for a short explanation.
       </PageHeader>
 
-      <div role="tablist" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Key type" onKeyDown={navigateTabs} className="flex flex-wrap gap-2">
         {([["private", "Private key", Lock, "#ff2d95"], ["public", "Public key", Radio, "#00c9a7"]] as const).map(([id, label, Icon, c]) => (
-          <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={"tab-" + id}
+          <button key={id} id={`${tabId}-tab-${id}`} aria-controls={`${tabId}-panel-${id}`} tabIndex={tab === id ? 0 : -1} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={"tab-" + id}
             className={cn("inline-flex items-center gap-2 rounded-lg border-2 px-4 py-2 font-display text-[14px] font-bold transition-colors", tab === id ? "text-white shadow" : "bg-card text-muted-foreground hover:text-foreground")}
             style={tab === id ? { background: c, borderColor: c, textShadow: "0 1px 1px rgba(0,0,0,.3)" } : { borderColor: c + "66" }}>
             <Icon className="size-4" />{label}
@@ -47,8 +49,11 @@ export default function Keys() {
         ))}
       </div>
 
-      <Legend tab={tab} />
-      {tab === "private" ? <PrivateConverter /> : <PublicConverter />}
+      {(["private", "public"] as const).map((id) => (
+        <div key={id} id={`${tabId}-panel-${id}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${id}`} hidden={tab !== id} tabIndex={0} className="space-y-5">
+          {tab === id && <><Legend tab={tab} />{id === "private" ? <PrivateConverter /> : <PublicConverter />}</>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -92,7 +97,7 @@ function PrivateConverter() {
           <p className="mb-2 text-[12.5px] text-foreground/80">Some inputs are valid in several formats (for example "1010" is binary, decimal and hex). Pick the one you meant; every result below follows your choice.</p>
           <div className="flex flex-wrap gap-2">
             {result.interpretations.map((it, i) => (
-              <button key={it.format} type="button" onClick={() => setPick(i)} data-testid={"interp-" + it.format}
+              <button key={it.format} type="button" aria-pressed={i === pick} onClick={() => setPick(i)} data-testid={"interp-" + it.format}
                 className={cn("rounded-full border-2 p-0.5 transition-opacity", i === pick ? "opacity-100" : "opacity-50 hover:opacity-80")}
                 style={{ borderColor: i === pick ? KEY_COLORS[FORMAT_COLOR[it.format]].color : "transparent" }}>
                 <KeyTag kind={FORMAT_COLOR[it.format]}>{it.formatLabel}{it.puzzleMatch ? " · puzzle #" + it.puzzleMatch.puzzle.number : ""}</KeyTag>
@@ -150,6 +155,7 @@ function PrivateConverter() {
 export function Bip38Card({ privateKeyHex, defaultCompressed, encrypt = encryptBip38 }: {
   privateKeyHex: string; defaultCompressed: boolean; encrypt?: typeof encryptBip38;
 }) {
+  const passId = useId();
   const [pass, setPass] = useState("");
   const [compressed, setCompressed] = useState(defaultCompressed);
   const [busy, setBusy] = useState(false);
@@ -185,8 +191,9 @@ export function Bip38Card({ privateKeyHex, defaultCompressed, encrypt = encryptB
   };
   return (
     <KeyCard kind="bip38" title="BIP38 (passphrase-encrypted)" tip={TIPS.bip38} meta="starts 6P" value={out?.value || undefined} secret testId="out-bip38">
+      <label htmlFor={passId} className="mt-1 block text-[12.5px] font-semibold">BIP38 encryption passphrase</label>
       <div className="mt-1 flex flex-wrap items-center gap-2">
-        <input type="password" value={pass} onChange={(e) => { invalidate(); setPass(e.target.value); }} placeholder="Choose a passphrase" autoComplete="new-password" data-testid="input-bip38-encrypt"
+        <input id={passId} type="password" value={pass} onChange={(e) => { invalidate(); setPass(e.target.value); }} placeholder="Choose a passphrase" autoComplete="new-password" data-testid="input-bip38-encrypt"
           className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 font-mono text-[12.5px]" />
         <label className="flex items-center gap-1 text-[12px]"><input type="checkbox" checked={compressed} onChange={(e) => { invalidate(); setCompressed(e.target.checked); }} data-testid="check-bip38-compressed" />compressed</label>
         <button type="button" onClick={run} disabled={!pass || busy} data-testid="button-bip38-encrypt"
@@ -214,7 +221,8 @@ function PublicConverter() {
   return (
     <div className="space-y-4">
       <Panel kicker="Input" title="Paste a public key">
-        <textarea value={value} onChange={(e) => setValue(e.target.value)} rows={2} spellCheck={false} data-testid="input-pubkey"
+        <label htmlFor="public-key-converter" className="mb-1 block text-[12.5px] font-semibold">Public key</label>
+        <textarea id="public-key-converter" value={value} onChange={(e) => setValue(e.target.value)} rows={2} spellCheck={false} data-testid="input-pubkey"
           placeholder="02… / 03… (66 hex), 04… (130 hex) or x-only (64 hex)"
           className="w-full resize-y rounded-md border-2 border-input bg-background px-3 py-2 font-mono text-[13px] outline-none focus:border-primary" />
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">

@@ -2,6 +2,8 @@ import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import { applyMetadata, normalizeBase } from './seo/metadata.mjs';
+import { publicHtmlPlugin } from './scripts/public-html-plugin';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
@@ -30,6 +32,20 @@ if (!basePath) {
 export default defineConfig({
   base: basePath,
   plugins: [
+    {
+      name: 'public-page-metadata',
+      transformIndexHtml: {
+        // Run after Vite rewrites asset URLs to avoid double-prefixing the favicon.
+        order: 'post',
+        handler(html, context) {
+          const pathname = (context.originalUrl ?? context.path).split('?')[0];
+          const base = normalizeBase(basePath);
+          const route = pathname.startsWith(base) ? `/${pathname.slice(base.length)}` : pathname;
+          return applyMetadata(html, context.server ? route : '/', base);
+        },
+      },
+    },
+    publicHtmlPlugin(basePath),
     react(),
     tailwindcss({ optimize: false }),
     runtimeErrorOverlay(),

@@ -9,6 +9,7 @@ import { timeAgo } from "@/lib/safe";
 import { btcOf } from "@/components/address-report";
 import { EmptyState, ErrorState, PageHeader, Panel, Pill, SkeletonRows, errMsg, riskTone } from "@/components/kit";
 import { cn } from "@/lib/utils";
+import { useAnalytics } from "@/hooks/use-analytics";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -20,6 +21,7 @@ const FILTERS = [
 type FilterId = (typeof FILTERS)[number]["id"];
 
 export default function Puzzles() {
+  const track = useAnalytics();
   const { offline } = useWorkbench();
   const q = useListPuzzles({ query: { enabled: !offline, queryKey: getListPuzzlesQueryKey() } });
   const [search, setSearch] = useState("");
@@ -43,20 +45,28 @@ export default function Puzzles() {
       <PageHeader kicker={offline ? "Embedded dataset" : "Live, cross-validated"} title="The 160 puzzles">
         Puzzle #n holds a key of exactly n bits. Exposed public keys turn a brute-force search into a fast kangaroo hunt.
       </PageHeader>
+      <label htmlFor="puzzle-search" className="mb-1 block text-[12.5px] font-semibold">Search puzzles</label>
       <div className="mb-3 flex flex-col gap-2 md:flex-row md:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Number, bits or address" data-testid="input-search-puzzles" className="w-full rounded-md border border-input bg-card py-2 pl-8 pr-3 text-sm outline-none focus:border-primary" />
+          <input id="puzzle-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Number, bits or address" data-testid="input-search-puzzles" className="w-full rounded-md border border-input bg-card py-2 pl-8 pr-3 text-sm outline-none focus:border-primary" />
         </div>
         <div className="flex flex-wrap gap-1">
           {FILTERS.map((f) => (
-            <button key={f.id} type="button" onClick={() => setFilter(f.id)} data-testid={"filter-" + f.id} className={cn("rounded-md border px-2.5 py-1.5 text-[12px]", filter === f.id ? "border-accent bg-accent text-accent-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>{f.label}</button>
+            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => {
+              if (filter === f.id) return;
+              setFilter(f.id);
+              track({ name: "puzzle_filter_selected", filter: f.id });
+            }} data-testid={"filter-" + f.id} className={cn("rounded-md border px-2.5 py-1.5 text-[12px]", filter === f.id ? "border-accent bg-accent text-accent-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>{f.label}</button>
           ))}
         </div>
       </div>
 
       <Panel bodyClass="p-0">
-        {!offline && q.isLoading ? <div className="p-4"><SkeletonRows rows={8} /></div> : !offline && q.isError ? <div className="p-4"><ErrorState message={errMsg(q.error)} onRetry={() => q.refetch()} /></div> : shown.length === 0 ? (
+        {!offline && q.isLoading ? <div className="p-4"><SkeletonRows rows={8} /></div> : !offline && q.isError ? <div className="p-4"><ErrorState message={errMsg(q.error)} onRetry={() => {
+          track({ name: "puzzle_list_retry_requested" });
+          void q.refetch();
+        }} /></div> : shown.length === 0 ? (
           <div className="p-4">{filter === "critical" && !search.trim() ? (
             <EmptyState icon={SearchX} title="No puzzle is at critical risk right now">A puzzle becomes critical when someone is spending from its address in the mempool, or when its public key is exposed and the key is small enough to be cracked quickly. The unsolved puzzles with exposed public keys are rated high instead: their keys are too large to crack quickly. See them under Pubkey exposed.</EmptyState>
           ) : <EmptyState icon={SearchX} title="Nothing matches">Try a different filter or search term.</EmptyState>}</div>
@@ -74,8 +84,20 @@ export default function Puzzles() {
                 {shown.map((p) => (
                   <tr key={p.number} className="cursor-pointer border-t border-border hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none" data-testid={"row-puzzle-" + p.number}
                     tabIndex={0} role="link" aria-label={"Open puzzle #" + p.number}
-                    onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) navigate("/puzzles/" + p.number); }}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate("/puzzles/" + p.number); } }}>
+                    onClick={(e) => {
+                      track({ name: "puzzle_details_opened" });
+                      if (!(e.target as HTMLElement).closest("a")) navigate("/puzzles/" + p.number);
+                    }}
+                    onKeyDown={(e) => {
+                      // Native links handle Enter themselves; let their click bubble
+                      // so keyboard and pointer navigation each count exactly once.
+                      if ((e.target as HTMLElement).closest("a")) return;
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        track({ name: "puzzle_details_opened" });
+                        navigate("/puzzles/" + p.number);
+                      }
+                    }}>
                     <td className="px-3 py-1.5"><Link href={"/puzzles/" + p.number} className="font-display font-bold text-primary">#{p.number}</Link></td>
                     <td className="px-3 py-1.5 font-mono tnum">{p.bits}</td>
                     <td className="px-3 py-1.5 font-mono">{p.address}</td>

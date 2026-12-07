@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Binary, Hammer, KeyRound, BellOff, Check } from "lucide-react";
@@ -16,15 +17,85 @@ import { toast } from "@/hooks/use-toast";
 
 const ALERT_PARAMS = { unacknowledgedOnly: true, limit: 8 };
 
+function QueryFreshness({ updatedAt, isFetching, isError, testId }: {
+  updatedAt: number;
+  isFetching: boolean;
+  isError: boolean;
+  testId: string;
+}) {
+  const updated = updatedAt > 0 ? new Date(updatedAt) : null;
+  const timestamp = updated?.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const status = isError
+    ? updated ? "Latest refresh failed" : "Refresh failed; no successful update yet"
+    : isFetching
+      ? updated ? "Refreshing…" : "Waiting for first update…"
+      : updated ? null : "Waiting for first update…";
+
+  return (
+    <p className="mt-3 border-t border-dashed border-border pt-2 text-[11.5px] text-muted-foreground" data-testid={testId}>
+      {updated ? (
+        <time dateTime={updated.toISOString()} title={updated.toLocaleString()}>Last updated {timestamp}</time>
+      ) : (
+        <span>Last updated: not yet</span>
+      )}
+      {status && <span> · {status}</span>}
+    </p>
+  );
+}
+
 export default function Dashboard() {
+  const [isDocumentVisible, setIsDocumentVisible] = useState(
+    () => typeof document === "undefined" || document.visibilityState !== "hidden",
+  );
+  useEffect(() => {
+    const updateVisibility = () => setIsDocumentVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => document.removeEventListener("visibilitychange", updateVisibility);
+  }, []);
   const { offline, setOffline, heldKey } = useWorkbench();
   const qc = useQueryClient();
-  const access = useMonitorAccess();
-  const summary = useGetMonitorSummary({ query: { enabled: !offline, queryKey: getGetMonitorSummaryQueryKey(), refetchInterval: 30000 } });
-  const alerts = useListAlerts(ALERT_PARAMS, { query: { enabled: !offline, queryKey: getListAlertsQueryKey(ALERT_PARAMS), refetchInterval: 30000 } });
-  const sources = useGetChainSources({ query: { enabled: !offline, queryKey: getGetChainSourcesQueryKey(), refetchInterval: 60000 } });
-  const fees = useGetFeeEstimates({ query: { enabled: !offline, queryKey: getGetFeeEstimatesQueryKey(), refetchInterval: 60000 } });
+  const access = useMonitorAccess({ pollingEnabled: isDocumentVisible });
+  const summary = useGetMonitorSummary({ query: { enabled: !offline, queryKey: getGetMonitorSummaryQueryKey() } });
+  const alerts = useListAlerts(ALERT_PARAMS, { query: { enabled: !offline, queryKey: getListAlertsQueryKey(ALERT_PARAMS) } });
+  const sources = useGetChainSources({ query: { enabled: !offline, queryKey: getGetChainSourcesQueryKey() } });
+  const fees = useGetFeeEstimates({ query: { enabled: !offline, queryKey: getGetFeeEstimatesQueryKey() } });
   const puzzles = useListPuzzles({ query: { enabled: !offline, queryKey: getListPuzzlesQueryKey() } });
+  useEffect(() => {
+    if (offline || !isDocumentVisible) return;
+
+    const refresh30Seconds = () => {
+      void qc.refetchQueries(
+        { queryKey: getGetMonitorSummaryQueryKey(), exact: true, type: "active" },
+        { cancelRefetch: false },
+      );
+      void qc.refetchQueries(
+        { queryKey: getListAlertsQueryKey(ALERT_PARAMS), exact: true, type: "active" },
+        { cancelRefetch: false },
+      );
+    };
+    const refresh60Seconds = () => {
+      void qc.refetchQueries(
+        { queryKey: getGetChainSourcesQueryKey(), exact: true, type: "active" },
+        { cancelRefetch: false },
+      );
+      void qc.refetchQueries(
+        { queryKey: getGetFeeEstimatesQueryKey(), exact: true, type: "active" },
+        { cancelRefetch: false },
+      );
+    };
+    const summaryAndAlertsTimer = setInterval(refresh30Seconds, 30000);
+    const chainDataTimer = setInterval(refresh60Seconds, 60000);
+    return () => {
+      clearInterval(summaryAndAlertsTimer);
+      clearInterval(chainDataTimer);
+    };
+  }, [offline, isDocumentVisible, qc]);
   const ack = useAcknowledgeAlert({
     request: monitorWriteRequest,
     mutation: {
@@ -83,7 +154,7 @@ export default function Dashboard() {
       ) : (
         <div className="mt-5 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
           <Panel kicker="Monitor" title="Puzzle watch" right={<Link href="/monitor" className="font-mono text-[11px] uppercase tracking-wider text-primary" data-testid="link-monitor">Open</Link>} testId="panel-summary">
-            {summary.isLoading ? <SkeletonRows rows={3} /> : summary.isError ? <ErrorState message={errMsg(summary.error)} onRetry={() => summary.refetch()} /> : s ? (
+            {summary.isLoading ? <SkeletonRows rows={3} /> : summary.isError ? <ErrorState title="Puzzle watch failed" message={errMsg(summary.error)} retryLabel="Retry puzzle watch" onRetry={() => summary.refetch({ cancelRefetch: false })} /> : s ? (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <Stat label="Unsolved" value={s.unsolvedCount} sub={"of " + s.totalPuzzles} testId="stat-unsolved" />
                 <Stat label="Exposed, unsolved" value={s.exposedUnsolvedCount} tone={s.exposedUnsolvedCount ? "warn" : "pass"} sub="pubkey on-chain" />
@@ -97,10 +168,11 @@ export default function Dashboard() {
                 </div>
               </div>
             ) : null}
+            <QueryFreshness updatedAt={summary.dataUpdatedAt} isFetching={summary.isFetching} isError={summary.isError} testId="text-refresh-summary" />
           </Panel>
 
           <Panel kicker="Chain" title="Source health" testId="panel-sources" right={sources.data && <Pill tone={sources.data.heightsAgree ? "pass" : "warn"}>{sources.data.heightsAgree ? "heights agree" : "height drift"}</Pill>}>
-            {sources.isLoading ? <SkeletonRows rows={4} /> : sources.isError ? <ErrorState message={errMsg(sources.error)} onRetry={() => sources.refetch()} /> : sources.data ? (
+            {sources.isLoading ? <SkeletonRows rows={4} /> : sources.isError ? <ErrorState title="Source health failed" message={errMsg(sources.error)} retryLabel="Retry source health" onRetry={() => sources.refetch({ cancelRefetch: false })} /> : sources.data ? (
               <div>
                 <div className="mb-2 flex items-baseline gap-2"><span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">consensus height</span><span className="font-display text-xl font-semibold tnum" data-testid="text-consensus-height">{sources.data.consensusHeight ?? "\u2014"}</span></div>
                 <ul className="divide-y divide-border">
@@ -113,10 +185,11 @@ export default function Dashboard() {
                 </ul>
               </div>
             ) : null}
+            <QueryFreshness updatedAt={sources.dataUpdatedAt} isFetching={sources.isFetching} isError={sources.isError} testId="text-refresh-sources" />
           </Panel>
 
           <Panel kicker="Alerts" title="Unacknowledged" testId="panel-alerts">
-            {alerts.isLoading ? <SkeletonRows rows={3} /> : alerts.isError ? <ErrorState message={errMsg(alerts.error)} onRetry={() => alerts.refetch()} /> : !alerts.data?.length ? (
+            {alerts.isLoading ? <SkeletonRows rows={3} /> : alerts.isError ? <ErrorState title="Unacknowledged alerts failed" message={errMsg(alerts.error)} retryLabel="Retry unacknowledged alerts" onRetry={() => alerts.refetch({ cancelRefetch: false })} /> : !alerts.data?.length ? (
               <EmptyState icon={BellOff} title="All quiet">No unacknowledged activity on any puzzle address.</EmptyState>
             ) : (
               <ul className="space-y-1.5">
@@ -133,10 +206,11 @@ export default function Dashboard() {
                 ))}
               </ul>
             )}
+            <QueryFreshness updatedAt={alerts.dataUpdatedAt} isFetching={alerts.isFetching} isError={alerts.isError} testId="text-refresh-alerts" />
           </Panel>
 
           <Panel kicker="Fees" title="Consensus fee rates" testId="panel-fees" right={fees.data && <Pill tone={fees.data.spread === "tight" ? "pass" : fees.data.spread === "moderate" ? "info" : "warn"}>spread {fees.data.spread}</Pill>}>
-            {fees.isLoading ? <SkeletonRows rows={2} /> : fees.isError ? <ErrorState message={errMsg(fees.error)} onRetry={() => fees.refetch()} /> : fees.data ? (
+            {fees.isLoading ? <SkeletonRows rows={2} /> : fees.isError ? <ErrorState title="Consensus fee rates failed" message={errMsg(fees.error)} retryLabel="Retry consensus fee rates" onRetry={() => fees.refetch({ cancelRefetch: false })} /> : fees.data ? (
               <div>
                 <div className="grid grid-cols-4 gap-2">
                   {(["fastest", "halfHour", "hour", "economy"] as const).map((k) => (
@@ -153,12 +227,13 @@ export default function Dashboard() {
                 </div>
               </div>
             ) : null}
+            <QueryFreshness updatedAt={fees.dataUpdatedAt} isFetching={fees.isFetching} isError={fees.isError} testId="text-refresh-fees" />
           </Panel>
         </div>
       )}
 
       <Panel className="mt-4" kicker="Targets" title="Easiest unsolved puzzles" right={<Link href="/puzzles" className="font-mono text-[11px] uppercase tracking-wider text-primary" data-testid="link-all-puzzles">All 160</Link>} testId="panel-easiest">
-        {!offline && puzzles.isLoading ? <SkeletonRows rows={3} /> : !offline && puzzles.isError ? <ErrorState message={errMsg(puzzles.error)} onRetry={() => puzzles.refetch()} /> : easiest.length === 0 ? (
+        {!offline && puzzles.isLoading ? <SkeletonRows rows={3} /> : !offline && puzzles.isError ? <ErrorState title="Easiest unsolved puzzles failed" message={errMsg(puzzles.error)} retryLabel="Retry easiest unsolved puzzles" onRetry={() => puzzles.refetch({ cancelRefetch: false })} /> : easiest.length === 0 ? (
           <EmptyState icon={KeyRound} title="No puzzle data">The embedded dataset is empty or every puzzle is solved.</EmptyState>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -174,6 +249,7 @@ export default function Dashboard() {
             ))}
           </div>
         )}
+        {!offline && <QueryFreshness updatedAt={puzzles.dataUpdatedAt} isFetching={puzzles.isFetching} isError={puzzles.isError} testId="text-refresh-puzzles" />}
       </Panel>
     </div>
   );

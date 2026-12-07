@@ -94,3 +94,58 @@ test("failed shared preparation stays not ready until a clean reload after recon
   await page.getByTestId("button-prepare-offline").click();
   await expect(page.getByTestId("status-offline-tools")).toContainText("Tools loaded");
 });
+
+test("failed preparation and reset report only allowlisted analytics statuses", async ({ page }) => {
+  await page.addInitScript(() => {
+    const testWindow = window as typeof window & {
+      umami?: {
+        track: (name: string, data?: Record<string, string | number | boolean>) => void;
+      };
+      __testAnalyticsCalls: unknown[][];
+    };
+    testWindow.__testAnalyticsCalls = [];
+    // Test-only local spy. No production tracker script or credentials are used.
+    testWindow.umami = {
+      track: (...args) => {
+        testWindow.__testAnalyticsCalls.push(args);
+      },
+    };
+  });
+  await openVerify(page);
+  await page.evaluate(() => {
+    (window as typeof window & { __testAnalyticsCalls: unknown[][] }).__testAnalyticsCalls.length = 0;
+  });
+
+  const resourceUrl = "https://private.invalid/resource.js";
+  const rawError = `RAW_DOWNLOAD_ERROR_MARKER ${resourceUrl}`;
+  await page.route("**/assets/build-*.js", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/javascript",
+    body: `throw new Error(${JSON.stringify(rawError)});`,
+  }));
+
+  await page.getByTestId("button-prepare-offline").click();
+  await expect(page.getByTestId("status-offline-tools")).toContainText("Not ready: some tools");
+  const callsAfterFailure = await page.evaluate(
+    () => (window as typeof window & { __testAnalyticsCalls: unknown[][] }).__testAnalyticsCalls,
+  );
+  expect(callsAfterFailure).toEqual([
+    ["offline_tools_preparation", { status: "started" }],
+    ["offline_tools_preparation", { status: "failed" }],
+  ]);
+
+  await page.getByRole("button", { name: "Reset download" }).click();
+  await expect(page.getByTestId("status-offline-tools")).toContainText("Not ready for disconnected navigation");
+  const callsAfterReset = await page.evaluate(
+    () => (window as typeof window & { __testAnalyticsCalls: unknown[][] }).__testAnalyticsCalls,
+  );
+  expect(callsAfterReset).toEqual([
+    ["offline_tools_preparation", { status: "started" }],
+    ["offline_tools_preparation", { status: "failed" }],
+    ["offline_tools_preparation", { status: "reset" }],
+  ]);
+
+  const sentAnalytics = JSON.stringify(callsAfterReset);
+  expect(sentAnalytics).not.toContain(resourceUrl);
+  expect(sentAnalytics).not.toContain("RAW_DOWNLOAD_ERROR_MARKER");
+});

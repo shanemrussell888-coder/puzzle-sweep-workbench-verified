@@ -195,12 +195,14 @@ export function EmptyState({ icon: Icon, title, children, action }: { icon: type
   );
 }
 
-export function ErrorState({ title, message, onRetry }: { title?: string; message?: string; onRetry?: () => void }) {
+export function ErrorState({ title, message, onRetry, retryLabel }: { title?: string; message?: string; onRetry?: () => void; retryLabel?: string }) {
   return (
     <div className="rounded-md border border-fail/30 bg-fail-bg px-4 py-3 text-[13px]">
-      <div className="flex items-center gap-2 font-semibold text-fail"><CircleX className="size-4" />{title ?? "Request failed"}</div>
-      {message && <div className="mt-1 text-foreground/80">{message}</div>}
-      {onRetry && <button type="button" data-testid="button-retry" onClick={onRetry} className="mt-2 rounded border border-fail/40 px-2 py-1 font-mono text-[11px] uppercase tracking-wide text-fail hover:bg-fail/10">Retry</button>}
+      <div role="alert" aria-atomic="true">
+        <div className="flex items-center gap-2 font-semibold text-fail"><CircleX className="size-4" />{title ?? "Request failed"}</div>
+        {message && <div className="mt-1 text-foreground/80">{message}</div>}
+      </div>
+      {onRetry && <button type="button" aria-label={retryLabel} data-testid="button-retry" onClick={onRetry} className="mt-2 rounded border border-fail/40 px-2 py-1 font-mono text-[11px] uppercase tracking-wide text-fail hover:bg-fail/10">Retry</button>}
     </div>
   );
 }

@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { LockKeyhole, UnlockKeyhole } from "lucide-react";
 import { runLocalCrypto } from "@/lib/local-crypto";
 import { useWorkbench } from "@/context/workbench";
 import { Banner, CopyButton, EmptyState, PageHeader, Panel } from "@/components/kit";
 import { cn } from "@/lib/utils";
+import { navigateTabs } from "@/lib/tab-navigation";
 
 const MIN_PASSPHRASE_LENGTH = 12;
 const ENCRYPTED_EXAMPLE = `Private keys, public keys, and signed raw transactions can be pasted here. Encryption is local; this page never uploads your content.`;
 
 export default function EncryptData() {
+  const tabId = useId();
   const { wipeEpoch } = useWorkbench();
   const [mode, setMode] = useState<"encrypt" | "decrypt">("encrypt");
   const [input, setInput] = useState("");
@@ -116,17 +118,20 @@ export default function EncryptData() {
         Encryption and decryption run in this browser only. The input remains visible in the page until you clear it or leave. Use this on a trusted, updated device; a compromised browser or malicious extension can read what you type.
       </Banner>
 
-      <div role="tablist" className="flex gap-2">
-        <button type="button" role="tab" aria-selected={mode === "encrypt"} onClick={() => changeMode("encrypt")} data-testid="tab-encrypt"
+      <div role="tablist" aria-label="Encryption operation" onKeyDown={navigateTabs} className="flex gap-2">
+        <button id={`${tabId}-tab-encrypt`} aria-controls={`${tabId}-panel-encrypt`} tabIndex={mode === "encrypt" ? 0 : -1} type="button" role="tab" aria-selected={mode === "encrypt"} onClick={() => changeMode("encrypt")} data-testid="tab-encrypt"
           className={cn("inline-flex items-center gap-2 rounded-lg border-2 px-4 py-2 font-display text-sm font-bold", mode === "encrypt" ? "border-[#ff3b3b] bg-[#ff3b3b] text-white" : "border-[#ff3b3b]/50 bg-card text-foreground")}>
           <LockKeyhole className="size-4" />Encrypt
         </button>
-        <button type="button" role="tab" aria-selected={mode === "decrypt"} onClick={() => changeMode("decrypt")} data-testid="tab-decrypt"
+        <button id={`${tabId}-tab-decrypt`} aria-controls={`${tabId}-panel-decrypt`} tabIndex={mode === "decrypt" ? 0 : -1} type="button" role="tab" aria-selected={mode === "decrypt"} onClick={() => changeMode("decrypt")} data-testid="tab-decrypt"
           className={cn("inline-flex items-center gap-2 rounded-lg border-2 px-4 py-2 font-display text-sm font-bold", mode === "decrypt" ? "border-[#00a3ff] bg-[#00a3ff] text-white" : "border-[#00a3ff]/50 bg-card text-foreground")}>
           <UnlockKeyhole className="size-4" />Decrypt
         </button>
       </div>
 
+      {(["encrypt", "decrypt"] as const).map((id) => (
+      <div key={id} id={`${tabId}-panel-${id}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${id}`} hidden={mode !== id} tabIndex={0} className="space-y-5">
+      {mode === id && <>
       <Panel accent={mode === "encrypt" ? "rose" : "blue"} kicker={mode === "encrypt" ? "Encrypt in this browser" : "Open an encrypted package"} title={mode === "encrypt" ? "Data to protect" : "Encrypted package"}>
         <div className="space-y-3">
           <label className="block text-[12.5px] font-semibold" htmlFor="encrypt-input">
@@ -195,6 +200,10 @@ export default function EncryptData() {
           {mode === "encrypt" ? "The encrypted package is JSON you can copy or download. It contains no passphrase." : "Paste an encrypted package, enter its passphrase, and decrypt it locally."}
         </EmptyState>
       )}
+
+      </>}
+      </div>
+      ))}
 
       <Panel accent="amber" kicker="Important" title="What this does—and doesn't—protect">
         <ul className="ml-4 list-disc space-y-1.5 text-[12.5px] text-foreground/80">

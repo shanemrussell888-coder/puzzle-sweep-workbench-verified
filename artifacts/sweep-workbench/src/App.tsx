@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -9,6 +9,8 @@ import { Shell } from '@/components/shell';
 import { TermsGate } from '@/components/terms-gate';
 import { OwnerSession } from '@/components/owner-session';
 import { OfflinePreparation } from '@/components/offline-preparation';
+import { renderMetadata } from '../seo/metadata.mjs';
+import { CanonicalRoute } from '@/components/canonical-route';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15000 } },
@@ -16,6 +18,24 @@ const queryClient = new QueryClient({
 
 export function Router() {
   const [location] = useLocation();
+  useEffect(() => {
+    // Keep client navigation consistent with the crawler-visible server response.
+    const template = document.createElement('template');
+    template.innerHTML = renderMetadata(location.split('?')[0], import.meta.env.BASE_URL);
+    // Private and unknown routes must remove the previous public canonical.
+    document.head.querySelector('link[rel="canonical"]')?.remove();
+    document.head.querySelector('#public-structured-data')?.remove();
+    for (const element of template.content.children) {
+      const name = element.getAttribute('name');
+      const property = element.getAttribute('property');
+      const selector = element.tagName === 'TITLE' ? 'title'
+        : element.id === 'public-structured-data' ? '#public-structured-data'
+        : name ? `meta[name="${name}"]`
+        : property ? `meta[property="${property}"]` : `link[rel="${element.getAttribute('rel')}"]`;
+      document.head.querySelector(selector)?.remove();
+      document.head.append(element.cloneNode(true));
+    }
+  }, [location]);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const { browserOnline } = useWorkbench();
   const loaders = useMemo(() => ({
@@ -99,6 +119,7 @@ function App() {
       <TooltipProvider>
         <WorkbenchProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <CanonicalRoute />
             <OwnerSession />
             <Shell>
               <Router />

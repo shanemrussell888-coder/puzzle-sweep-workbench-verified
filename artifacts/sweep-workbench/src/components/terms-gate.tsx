@@ -4,6 +4,7 @@ import { Scale } from "lucide-react";
 import { APP_NAME, COPYRIGHT_NOTICE, TERMS_VERSION, LEGAL_JURISDICTION } from "@workspace/btc-core";
 import { TERMS_SUMMARY } from "@/content/legal";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useAnalytics } from "@/hooks/use-analytics";
 
 const KEY = "psw.termsAccepted";
 
@@ -17,6 +18,7 @@ function accepted(): boolean {
 }
 
 export function TermsGate() {
+  const track = useAnalytics();
   const [ok, setOk] = useState<boolean>(accepted);
   const [ticked, setTicked] = useState(false);
   if (ok) return null;
@@ -55,6 +57,7 @@ export function TermsGate() {
             onClick={() => {
               try { localStorage.setItem(KEY, JSON.stringify({ version: TERMS_VERSION, acceptedAt: new Date().toISOString() })); } catch { /* ignore */ }
               setOk(true);
+              track({ name: "terms_accepted" });
             }}
             className="mt-3 w-full rounded-md bg-primary px-4 py-2.5 font-display text-[14px] font-semibold text-primary-foreground transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
           >

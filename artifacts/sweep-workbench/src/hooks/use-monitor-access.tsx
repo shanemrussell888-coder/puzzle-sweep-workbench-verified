@@ -4,13 +4,13 @@ import { useWorkbench } from "@/context/workbench";
 
 export const monitorWriteRequest = { headers: { "X-Monitor-Action": "1" } };
 
-export function useMonitorAccess() {
+export function useMonitorAccess({ pollingEnabled = true }: { pollingEnabled?: boolean } = {}) {
   const { offline } = useWorkbench();
   const query = useGetMonitorAccess({ query: {
     enabled: !offline,
     staleTime: 0,
     refetchOnWindowFocus: true,
-    refetchInterval: 30000,
+    refetchInterval: pollingEnabled ? 30000 : false,
   } });
   return { ...query, canOperate: !offline && !query.isError && query.data?.canOperate === true };
 }

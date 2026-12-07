@@ -74,7 +74,7 @@ export function RawAnnotated({ hex }: { hex: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-md border-2 border-border p-0.5">
           {(["labelled", "table"] as const).map((v) => (
-            <button key={v} type="button" onClick={() => setView(v)} data-testid={"button-annot-" + v}
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} data-testid={"button-annot-" + v}
               className={cn("rounded px-3 py-1 text-[12.5px] font-semibold", view === v ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground")}>
               {v === "labelled" ? "Labelled raw" : "Line by line"}
             </button>

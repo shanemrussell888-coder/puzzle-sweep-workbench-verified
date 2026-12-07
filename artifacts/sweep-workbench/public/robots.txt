@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://bitcoin-access-checker.replit.app/sitemap.xml

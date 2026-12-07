@@ -1,0 +1,37 @@
+# Puzzle Sweep Workbench
+
+> Public Bitcoin puzzle reference material and browser-based tools for key verification, address conversion, transaction decoding, and local sweep construction.
+
+The workbench is an educational and technical tool, not a wallet. Interactive tools require JavaScript in a modern browser. Use only funds you lawfully control.
+
+## Public reference and learning
+
+- [Bitcoin puzzle explorer](https://bitcoin-access-checker.replit.app/puzzles): Directory of all 160 challenge puzzles, linking to individual reference pages with public addresses and exact key search ranges.
+- [Practice guide and Bitcoin glossary](https://bitcoin-access-checker.replit.app/practice): Guided sweep lessons, sample-key practice, common mistakes, frequently asked questions, and a Bitcoin glossary. Practice keys are public; never send real funds to practice addresses.
+- [Key security guide](https://bitcoin-access-checker.replit.app/security): Local key handling, offline preparation, independent transaction verification, front-running risks, and private submission limitations.
+
+## Public browser tools
+
+- [Private key verifier](https://bitcoin-access-checker.replit.app/verify): Check key formats, derive addresses, and match against the embedded public puzzle dataset locally.
+- [Transaction decoder](https://bitcoin-access-checker.replit.app/decode): Inspect raw transaction fields, inputs, outputs, scripts, and witness data in the browser.
+- [Address converter](https://bitcoin-access-checker.replit.app/convert): Inspect and convert Bitcoin address encodings locally.
+- [Key converter](https://bitcoin-access-checker.replit.app/keys): Convert private and public key formats locally, including BIP38 encrypted export.
+- [Sweep transaction builder](https://bitcoin-access-checker.replit.app/build): Build and sign locally, review fees and independent verification, and read private submission guidance.
+- [Local data encryption](https://bitcoin-access-checker.replit.app/encrypt): Encrypt and decrypt data locally; plaintext and passphrases stay on the device.
+- [Puzzle activity monitor](https://bitcoin-access-checker.replit.app/monitor): Public online scan results and alerts. Owner-only controls are not public reference material.
+
+## Interpretation and safety
+
+Puzzle addresses, key ranges, scheduled rewards, and embedded solution status are reference facts from the embedded dataset, not current balances or live chain observations. Check the provenance on individual puzzle pages. Current balances and transaction activity require online checks; monitor results describe scans, not a guarantee of present chain state.
+
+Private-key processing and transaction signing happen only in the browser. Keys must never be sent to the server, placed in URLs, logs, or discovery files, or requested by AI retrieval systems. These links describe tools; they do not expose user inputs, private keys, transaction inputs, account data, or signing sessions.
+
+Public broadcasting can expose a puzzle public key to front-running. A high fee alone is not protection; private mining-pool submission reduces but does not eliminate risk. Read the security guide before handling real funds.
+
+## Site information
+
+- [Workbench](https://bitcoin-access-checker.replit.app/): Application overview and public navigation.
+- [Terms and risk notices](https://bitcoin-access-checker.replit.app/legal): Usage terms and legal information.
+- [Public sitemap](https://bitcoin-access-checker.replit.app/sitemap.xml): Canonical public page directory.
+
+This file is optional discovery guidance for AI readers. Adoption is limited: it is not an indexing requirement, a crawler access rule, or a substitute for the public content served in initial HTML.

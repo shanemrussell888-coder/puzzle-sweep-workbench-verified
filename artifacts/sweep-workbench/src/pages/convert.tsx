@@ -31,8 +31,9 @@ export default function Convert() {
 
       <Panel accent="indigo" kicker="Input" title="Address or public key">
         <div className="space-y-3">
+          <label htmlFor="address-converter-input" className="block text-[12.5px] font-semibold">Address or public key</label>
           <div className="relative">
-            <textarea value={value} onChange={(e) => setValue(e.target.value)} rows={2} spellCheck={false} data-testid="input-convert" aria-describedby="convert-character-count"
+            <textarea id="address-converter-input" value={value} onChange={(e) => setValue(e.target.value)} rows={2} spellCheck={false} data-testid="input-convert" aria-describedby="convert-character-count"
               placeholder="1…, 3…, bc1q…, bc1p… address, or a public key (02…/03…/04… hex)"
               className="w-full resize-y rounded-md border-2 border-input bg-background px-3 py-2 pb-9 font-mono text-[13px] outline-none focus:border-primary" />
             <output id="convert-character-count" data-testid="text-convert-character-count" aria-live="polite" aria-atomic="true" className="pointer-events-none absolute bottom-2 right-2 rounded border border-border bg-background/95 px-2 py-1 font-mono text-[11px] tabular-nums text-muted-foreground">{value.length} {value.length === 1 ? "character" : "characters"}</output>

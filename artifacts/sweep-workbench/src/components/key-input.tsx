@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 /** Secure key entry. Holds secret text only in local component state. */
 export function KeyInput({ onResult, actionLabel, showCharacterCount = false }: { onResult: (r: ParseKeyResult | null, error: string | null) => void; actionLabel?: string; showCharacterCount?: boolean }) {
   const characterCountId = useId();
+  const inputId = useId();
   const { offline, browserOnline, wipeEpoch } = useWorkbench();
   const [text, setText] = useState("");
   const [format, setFormat] = useState<KeyFormat | "auto">("auto");
@@ -68,8 +69,10 @@ export function KeyInput({ onResult, actionLabel, showCharacterCount = false }: 
       {offline && (
         <div className="flex items-center gap-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2 text-[12.5px]"><WifiOff className="size-4" />Offline mode is on. {browserOnline ? "Your browser still reports a network connection; unplug it for a true air gap." : "No network detected."}</div>
       )}
+      <label htmlFor={inputId} className="block text-[12.5px] font-semibold">Private key</label>
       <div className="relative">
         <textarea
+          id={inputId}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); } }}

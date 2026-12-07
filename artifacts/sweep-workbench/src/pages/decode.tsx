@@ -26,8 +26,9 @@ export default function Decode() {
         </Banner>
       )}
       <Panel kicker="Input" title="Raw transaction hex">
+        <label htmlFor="raw-transaction-hex" className="mb-1 block text-[12.5px] font-semibold">Raw transaction hex</label>
         <div className="relative">
-          <textarea value={hex} onChange={(e) => setHex(e.target.value)} spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" rows={5} placeholder="0200000001..." data-testid="input-raw-hex" aria-describedby="raw-hex-character-count" className="w-full resize-y rounded-md border border-input bg-background p-3 pb-10 font-mono text-[12.5px] outline-none focus:border-primary" />
+          <textarea id="raw-transaction-hex" value={hex} onChange={(e) => setHex(e.target.value)} spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" rows={5} placeholder="0200000001..." data-testid="input-raw-hex" aria-describedby="raw-hex-character-count" className="w-full resize-y rounded-md border border-input bg-background p-3 pb-10 font-mono text-[12.5px] outline-none focus:border-primary" />
           <output id="raw-hex-character-count" data-testid="text-raw-hex-character-count" aria-live="polite" aria-atomic="true" className="pointer-events-none absolute bottom-3 right-3 rounded border border-border bg-background/95 px-2 py-1 font-mono text-[11px] tabular-nums text-muted-foreground">{hex.length} {hex.length === 1 ? "character" : "characters"}</output>
         </div>
         <div className="mt-1 flex justify-between text-[11.5px] text-muted-foreground"><span>{clean.length / 2} bytes</span>{hex && <button type="button" onClick={() => setHex("")} data-testid="button-clear-hex" className="hover:text-foreground">Clear</button>}</div>

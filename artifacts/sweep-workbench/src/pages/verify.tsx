@@ -36,7 +36,7 @@ export default function Verify() {
           <Panel kicker={result.ambiguous ? "Ambiguous input" : "Interpretations"} title={result.interpretations.length + " readings of this input"}>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {result.interpretations.map((it, i) => (
-                <button key={i} type="button" onClick={() => setPicked(i)} data-testid={"button-interp-" + i}
+                <button key={i} type="button" aria-pressed={i === idx} onClick={() => setPicked(i)} data-testid={"button-interp-" + i}
                   className={cn("rounded-md border p-3 text-left transition-colors", i === idx ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border bg-background/60 hover:border-foreground/30")}>
                   <div className="flex items-center justify-between gap-2"><span className="text-[13px] font-semibold">{it.formatLabel}</span>{i === result.recommendedIndex && <Pill tone="pass">recommended</Pill>}</div>
                   <div className="mt-1 text-[12px] text-muted-foreground">{it.puzzleMatch ? "Opens puzzle #" + it.puzzleMatch.puzzle.number : "No puzzle match"} &middot; {it.key.bitLength} bits</div>

@@ -14,3 +14,9 @@ Failed static dependencies can remain rejected in the browser's module map even 
 **Why:** A page reused by another page can be both a route entry and a shared dependency; retrying only route entries does not refresh every dependency identity.
 
 **How to apply:** Keep readiness false after any failed import. Explain that a clean reload and preparation may be required; never infer success merely because the failed route's retry entry downloaded.
+
+TanStack Query starts with its online manager set to true and does not initialize that value from `navigator.onLine`.
+
+**Why:** A tab that starts disconnected can otherwise begin enabled public queries before an `offline` event has ever fired.
+
+**How to apply:** Synchronize the query online manager from browser connectivity synchronously in the shared provider before its data-consuming children mount, and cover the no-request-until-reconnect behavior.

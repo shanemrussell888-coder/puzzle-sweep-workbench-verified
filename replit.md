@@ -6,7 +6,9 @@ A tool for the Bitcoin "1000 BTC" puzzle challenge: it verifies a private key in
 
 - Workflows: `artifacts/api-server: API Server` (Express, `/api`), `artifacts/sweep-workbench: web` (React/Vite, `/`)
 - `pnpm run typecheck` — full typecheck across all packages
-- `PORT=5000 BASE_PATH=/ pnpm run validate` — monitor authorization and page recovery regressions followed by build/type checks
+- `PORT=5000 BASE_PATH=/ pnpm run validate` — public metadata, monitor authorization and page recovery regressions followed by build/type checks
+- `pnpm --filter @workspace/api-server run test:public-metadata` — authored snippets and public brand assets for root/nested production routes
+- `pnpm --filter @workspace/sweep-workbench run test:public-metadata` — Vite initial HTML metadata for direct root/nested routes
 - Browser end-to-end tests remain standalone; standard validation runs the controlled page recovery regression.
 - `PORT=5000 BASE_PATH=/ pnpm --filter @workspace/sweep-workbench run test:offline-tools` — production-browser preparation, physical-disconnect signing with throwaway vectors, and fail-closed download recovery.
 - `pnpm --filter @workspace/btc-core test` — crypto self-test (puzzle dataset, test vectors, build + independent verify for every address type)
@@ -15,6 +17,9 @@ A tool for the Bitcoin "1000 BTC" puzzle challenge: it verifies a private key in
 - Required env: `DATABASE_URL`
 - Preview routes `/api` through Vite to the API on port 8080; start both configured workflows.
 - Production runs the API server in `NODE_ENV=production`, which serves the built web app and `/api` on port 5000. Publishing is configured for an always-running VM so scheduled monitoring continues without visitors.
+- Public pages are statically generated from the embedded dataset and guide copy during the web build into `dist/public-pages.json`. Production injects that public reading content before the browser enhances it with local tools; no key tool is rendered on the server.
+- The verified HTTPS deployment origin is configured in `artifacts/sweep-workbench/seo/metadata.mjs`; update it and `public/robots.txt` together if the canonical domain changes. Production sitemap and robots use the generated origin, never request headers. Account/authentication pages are excluded and marked noindex.
+- `pnpm --filter @workspace/api-server run test:public-pages` checks initial HTML for all public routes, discovery, canonical redirects and HTTP 404 behavior; standard validation includes it.
 
 ## Stack
 
@@ -30,6 +35,11 @@ A tool for the Bitcoin "1000 BTC" puzzle challenge: it verifies a private key in
 - `artifacts/sweep-workbench/src/content/legal.ts` — Terms, security guide, first-run summary. `LICENSE.md` at repo root.
 
 ## Architecture decisions
+
+- Public search/social metadata is authored centrally and emitted in initial HTML by Vite and the production server, then kept in sync on client navigation. Use only public route content, never tool input or query strings.
+- That same metadata pipeline emits public JSON-LD with shared WebSite/WebApplication IDs and a route-specific WebPage; private and unknown routes omit it. `public/llms.txt` links only to canonical public resources and separates embedded facts from live chain state. Keep its URLs aligned with the verified origin if it changes.
+- Social URLs intentionally use the verified primary production origin, not request headers: previews and untrusted Host values must not become sharing URLs. Update the origin when the primary published domain changes.
+- The sharing PNG is a deterministic public brand graphic, not a screenshot of key tools. Regenerate with `node artifacts/sweep-workbench/scripts/generate-social-card.mjs` (optional `CHROMIUM_PATH`).
 
 - Private keys never reach the server; all signing is client-side in btc-core. The server sees only public data and signed hex.
 - Signing uses @scure/btc-signer; verification re-parses the tx and recomputes sighashes with separate code (decode.ts, sighash.ts). Uncompressed P2PKH is signed manually because btc-signer only signs with compressed keys.

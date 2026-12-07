@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, RefreshCw, Inbox } from "lucide-react";
 import { useGetRawTransaction, getGetRawTransactionQueryKey } from "@workspace/api-client-react";
 import type { DerivedAddress, UtxoInput } from "@workspace/btc-core";
@@ -18,11 +18,12 @@ export function SourceAddressPanel({ addr, defaultOpen, isPuzzle, selected, onTo
   selected: Record<string, SelectedUtxo>; onToggle: (u: SelectedUtxo, on: boolean) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const contentId = useId();
   const q = useAddressReport(addr.address, open);
   const r = q.data;
   return (
     <div className={cn("rounded-md border bg-background/60", isPuzzle ? "border-primary/50" : "border-border")} data-testid={"source-addr-" + addr.type}>
-      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-3 px-3 py-2 text-left" data-testid={"button-expand-" + addr.type}>
+      <button type="button" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-3 px-3 py-2 text-left" data-testid={"button-expand-" + addr.type}>
         <ChevronDown className={cn("size-4 shrink-0 transition-transform", !open && "-rotate-90")} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">{addr.label}{isPuzzle && <Pill tone="pass">puzzle address</Pill>}</div>
@@ -30,6 +31,7 @@ export function SourceAddressPanel({ addr, defaultOpen, isPuzzle, selected, onTo
         </div>
         {r && <div className="text-right"><div className="font-mono text-[12.5px] tnum">{btcOf(r.totalSats)} BTC</div><Pill tone={agreementTone(r.agreement)}>{r.agreement}</Pill></div>}
       </button>
+      <div id={contentId} hidden={!open}>
       {open && (
         <div className="border-t border-border px-3 py-3">
           {q.isLoading ? <SkeletonRows rows={2} /> : q.isError ? <ErrorState title="Address lookup failed" message={errMsg(q.error)} onRetry={() => q.refetch()} /> : r ? (
@@ -64,6 +66,7 @@ export function SourceAddressPanel({ addr, defaultOpen, isPuzzle, selected, onTo
           ) : null}
         </div>
       )}
+      </div>
     </div>
   );
 }

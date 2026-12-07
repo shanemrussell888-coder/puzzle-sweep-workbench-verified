@@ -311,7 +311,7 @@ export function SweepBuilder({ practice = false }: { practice?: boolean }) {
           <Step learn={practice} n={3} id="outputs" title="Where the coins go" status={s3}>
             <div className="mb-3 flex gap-1 rounded-md border border-border p-0.5 text-[12.5px] sm:w-fit">
               {(["sweep", "send"] as const).map((m) => (
-                <button key={m} type="button" onClick={() => setMode(m)} data-testid={"button-mode-" + m} className={cn("flex-1 rounded px-4 py-1.5", mode === m ? "bg-accent text-accent-foreground" : "text-muted-foreground")}>{m === "sweep" ? "Sweep everything" : "Send amount + change"}</button>
+                <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} data-testid={"button-mode-" + m} className={cn("flex-1 rounded px-4 py-1.5", mode === m ? "bg-accent text-accent-foreground" : "text-muted-foreground")}>{m === "sweep" ? "Sweep everything" : "Send amount + change"}</button>
               ))}
             </div>
             <label htmlFor="dest" className="text-[12.5px] font-medium">Receiving Address</label>
@@ -341,7 +341,7 @@ export function SweepBuilder({ practice = false }: { practice?: boolean }) {
           <Step learn={practice} n={4} id="fee" title="Fee & policy" status={s4}>
             <div className="mb-3 flex gap-1 rounded-md border border-border p-0.5 text-[12.5px] sm:w-fit">
               {(["rate", "absolute"] as const).map((m) => (
-                <button key={m} type="button" onClick={() => setFeeMode(m)} data-testid={"button-feemode-" + m} className={cn("flex-1 rounded px-4 py-1.5", feeMode === m ? "bg-accent text-accent-foreground" : "text-muted-foreground")}>{m === "rate" ? "Fee rate (sat/vB)" : "Absolute fee (sats)"}</button>
+                <button key={m} type="button" aria-pressed={feeMode === m} onClick={() => setFeeMode(m)} data-testid={"button-feemode-" + m} className={cn("flex-1 rounded px-4 py-1.5", feeMode === m ? "bg-accent text-accent-foreground" : "text-muted-foreground")}>{m === "rate" ? "Fee rate (sat/vB)" : "Absolute fee (sats)"}</button>
               ))}
             </div>
             {feeMode === "rate" ? (
@@ -374,8 +374,8 @@ export function SweepBuilder({ practice = false }: { practice?: boolean }) {
               </div>
             ) : (
               <div>
-                <label className="text-[12.5px] font-medium">Absolute fee (sats)</label>
-                <input value={absFee} onChange={(e) => setAbsFee(e.target.value)} data-testid="input-abs-fee" className={cn(inputCls, "mt-1 max-w-xs", absParse && (absParse.ok ? "border-pass" : "border-fail"))} />
+                <label htmlFor="absolute-fee" className="text-[12.5px] font-medium">Absolute fee (sats)</label>
+                <input id="absolute-fee" value={absFee} onChange={(e) => setAbsFee(e.target.value)} data-testid="input-abs-fee" className={cn(inputCls, "mt-1 max-w-xs", absParse && (absParse.ok ? "border-pass" : "border-fail"))} />
                 {absParse && !absParse.ok && <div className="mt-1 text-[12px] text-fail">{absParse.error}</div>}
               </div>
             )}
@@ -385,8 +385,8 @@ export function SweepBuilder({ practice = false }: { practice?: boolean }) {
                 <Switch checked={rbf} onCheckedChange={setRbf} data-testid="switch-rbf" />
               </label>
               <div className="rounded-md border border-border p-3">
-                <label className="text-[13px] font-medium">Locktime</label>
-                <input value={locktime} onChange={(e) => { setLocktime(e.target.value); setLocktimeTouched(true); }} data-testid="input-locktime" className={cn(inputCls, "mt-1 h-8", !ltOk && "border-fail")} />
+                <label htmlFor="transaction-locktime" className="text-[13px] font-medium">Locktime</label>
+                <input id="transaction-locktime" value={locktime} onChange={(e) => { setLocktime(e.target.value); setLocktimeTouched(true); }} data-testid="input-locktime" className={cn(inputCls, "mt-1 h-8", !ltOk && "border-fail")} />
                 <div className="mt-1 text-[11px] text-muted-foreground">{chain.data?.consensusHeight ? "Consensus height " + chain.data.consensusHeight : "0 = none"}</div>
               </div>
               <label className="flex items-start gap-2.5 rounded-md border border-warn/40 bg-warn-bg/50 p-3 text-[13px]">

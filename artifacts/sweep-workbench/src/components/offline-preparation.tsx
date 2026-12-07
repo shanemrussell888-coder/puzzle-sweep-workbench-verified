@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useWorkbench } from "@/context/workbench";
+import { useAnalytics } from "@/hooks/use-analytics";
 
 /**
  * Native imports retain evaluated modules (and Vite's static dependencies) in
@@ -11,18 +12,22 @@ export function OfflinePreparation({ prepare, onReset }: {
   onReset: () => void;
 }) {
   const { offline, browserOnline, heldKey } = useWorkbench();
+  const track = useAnalytics();
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const blocked = offline || !browserOnline || !!heldKey;
 
   async function download() {
     if (blocked || status === "loading") return;
     setStatus("loading");
+    track({ name: "offline_tools_preparation", status: "started" });
     try {
       await prepare();
       setStatus("ready");
+      track({ name: "offline_tools_preparation", status: "ready" });
     } catch {
       // Import failures may include resource URLs. Do not display arbitrary errors.
       setStatus("error");
+      track({ name: "offline_tools_preparation", status: "failed" });
     }
   }
 
@@ -48,7 +53,10 @@ export function OfflinePreparation({ prepare, onReset }: {
           <p className="mt-1 text-muted-foreground">Before entering a key: connect, select Online mode, then download. After loading, select Offline mode to disable API calls and physically disconnect.</p>
           <button type="button" data-testid="button-prepare-offline"
             disabled={status === "loading" || blocked}
-            onClick={status === "error" ? onReset : download}
+            onClick={status === "error" ? () => {
+              track({ name: "offline_tools_preparation", status: "reset" });
+              onReset();
+            } : download}
             className="mt-2 rounded-md border border-border px-3 py-1.5 font-semibold disabled:opacity-40">
             {status === "loading" ? "Downloading tools…" : status === "error" ? "Reset download" : "Download tools for this tab"}
           </button>

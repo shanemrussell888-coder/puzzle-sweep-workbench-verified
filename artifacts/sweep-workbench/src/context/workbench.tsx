@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 
 const OFFLINE_KEY = "psw.offlineMode";
@@ -64,6 +65,7 @@ interface WorkbenchState {
   setOffline: (v: boolean) => void;
   browserOnline: boolean;
   heldKey: HeldKey | null;
+  heldKeyPresentRef: { current: boolean };
   holdKey: (hex: string, sourceLabel: string) => void;
   wipeKey: (reason?: string) => void;
   /** Increments each time secrets are wiped, so pages can clear local inputs */
@@ -114,8 +116,15 @@ function systemPrefersDark(): boolean {
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [offline, setOfflineState] = useState<boolean>(() => readBool(OFFLINE_KEY));
-  const [browserOnline, setBrowserOnline] = useState<boolean>(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  const [browserOnline, setBrowserOnline] = useState<boolean>(() => {
+    const online = typeof navigator === "undefined" ? true : navigator.onLine;
+    // TanStack Query defaults to online until it receives a browser event.
+    // Set the initial state before child data consumers mount and start queries.
+    onlineManager.setOnline(online);
+    return online;
+  });
   const [heldKey, setHeldKey] = useState<HeldKey | null>(null);
+  const heldKeyPresentRef = useRef(false);
   const [wipeEpoch, setWipeEpoch] = useState(0);
   const [autoWipeMinutes, setAutoWipeState] = useState<number>(() => {
     try { const v = Number(localStorage.getItem(WIPE_KEY)); return v >= 1 && v <= 240 ? v : 15; } catch { return 15; }
@@ -196,10 +205,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   const holdKey = useCallback((hex: string, sourceLabel: string) => {
     lastActivity.current = Date.now();
+    heldKeyPresentRef.current = true;
     setHeldKey({ privateKeyHex: hex, sourceLabel, loadedAt: Date.now() });
   }, []);
 
   const wipeKey = useCallback((reason?: string) => {
+    heldKeyPresentRef.current = false;
     setHeldKey(null);
     setWipeEpoch((e) => e + 1);
     toast({ title: "Key wiped from memory", description: reason ?? "All secret material has been discarded from this tab." });
@@ -238,8 +249,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, [heldKey, autoWipeMinutes]);
 
   const value = useMemo<WorkbenchState>(() => ({
-    offline, setOffline, browserOnline, heldKey, holdKey, wipeKey, wipeEpoch, autoWipeMinutes, setAutoWipeMinutes, secondsUntilWipe, theme, setTheme, themeSchedule, setThemeSchedule, resolvedTheme,
-  }), [offline, setOffline, browserOnline, heldKey, holdKey, wipeKey, wipeEpoch, autoWipeMinutes, setAutoWipeMinutes, secondsUntilWipe, theme, setTheme, themeSchedule, setThemeSchedule, resolvedTheme]);
+    offline, setOffline, browserOnline, heldKey, heldKeyPresentRef, holdKey, wipeKey, wipeEpoch, autoWipeMinutes, setAutoWipeMinutes, secondsUntilWipe, theme, setTheme, themeSchedule, setThemeSchedule, resolvedTheme,
+  }), [offline, setOffline, browserOnline, heldKey, heldKeyPresentRef, holdKey, wipeKey, wipeEpoch, autoWipeMinutes, setAutoWipeMinutes, secondsUntilWipe, theme, setTheme, themeSchedule, setThemeSchedule, resolvedTheme]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -7,4 +7,8 @@
 - [Repository preservation](repository-preservation.md) — compare against the current original repository, not the older imported checkout
 - [Authentication fixtures](auth-testing.md) — pair denial tests with SDK-verified positive sessions; token-format drift can produce misleading passes
 - [DOM regression tests](dom-regression-tests.md) — initialize browser globals before importing React DOM; Radix needs more than HTMLElement
-- [Offline readiness](offline-readiness.md) — tool availability, offline preference and physical isolation are separate; same-tab preparation avoids broad persistent caching
+- [Offline readiness](offline-readiness.md) — distinguish offline preference from connection state; sync query connectivity before consumers mount
+- [Vite metadata ordering](vite-metadata-ordering.md) — inject base-prefixed public asset links after Vite's HTML URL rewriting
+- [Vite workspace imports](vite-config-workspace-imports.md) — configuration loads external workspace imports through Node; prefer data-only leaf exports
+- [Browser control targeting](browser-control-targeting.md) — await destination headings on lazy navigation; distinguish labelled panels from inputs by role
+- [Local Playwright browser](local-playwright-browser.md) — use the workspace Chromium executable when Playwright’s bundled browser is absent
