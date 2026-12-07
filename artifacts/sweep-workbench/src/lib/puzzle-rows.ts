@@ -1,5 +1,5 @@
 import type { PuzzleStatus } from "@workspace/api-client-react";
-import { PUZZLES, type PuzzleInfo } from "@workspace/btc-core";
+import { PUZZLES, assessFrontRunRisk, type PuzzleInfo } from "@workspace/btc-core";
 
 export function fromEmbedded(p: PuzzleInfo): PuzzleStatus {
   return {
@@ -7,7 +7,8 @@ export function fromEmbedded(p: PuzzleInfo): PuzzleStatus {
     rewardBtc: p.rewardBtc, solved: p.solved, privateKeyHex: p.privateKeyHex, pubkeyExposed: !!p.publicKeyHex,
     publicKeyHex: p.publicKeyHex, balanceSats: null, txCount: null, mempoolActivity: false, lastActivityAt: null,
     lastCheckedAt: null, sourcesAgree: null,
-    riskLevel: p.solved ? "solved" : p.publicKeyHex ? "critical" : "normal",
+    // Same rule as the server: an exposed key is only critical when it could realistically be cracked fast
+    riskLevel: p.solved ? "solved" : p.publicKeyHex ? (["extreme", "high"].includes(assessFrontRunRisk(p.bits).level) ? "critical" : "high") : "normal",
   };
 }
 

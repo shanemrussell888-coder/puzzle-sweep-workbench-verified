@@ -205,10 +205,15 @@ export function ErrorState({ title, message, onRetry }: { title?: string; messag
   );
 }
 
-export function OfflineNotice({ what }: { what: string }) {
+export function OfflineNotice({ what, onGoOnline }: { what: string; onGoOnline?: () => void }) {
   return (
     <div className="rounded-md border border-dashed border-info/40 bg-info-bg/60 px-3 py-2 text-[12.5px] text-info">
       Offline mode is on. {what} is unavailable until you switch back to online mode.
+      {onGoOnline && (
+        <button type="button" onClick={onGoOnline} data-testid="button-return-online" className="ml-2 rounded border border-info/40 px-2 py-1 font-semibold hover:bg-info/10">
+          Return to online mode
+        </button>
+      )}
     </div>
   );
 }

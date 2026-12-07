@@ -1,49 +1,96 @@
-import { type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
-import { WorkbenchProvider } from '@/context/workbench';
+import { WorkbenchProvider, useWorkbench } from '@/context/workbench';
 import { Shell } from '@/components/shell';
 import { TermsGate } from '@/components/terms-gate';
-import NotFound from '@/pages/not-found';
-import Dashboard from '@/pages/dashboard';
-import Verify from '@/pages/verify';
-import Build from '@/pages/build';
-import Decode from '@/pages/decode';
-import Puzzles from '@/pages/puzzles';
-import PuzzleDetail from '@/pages/puzzle-detail';
-import Monitor from '@/pages/monitor';
-import Security from '@/pages/security';
-import Legal from '@/pages/legal';
+import { OwnerSession } from '@/components/owner-session';
+import { OfflinePreparation } from '@/components/offline-preparation';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15000 } },
 });
 
-function Router() {
-  return (
-    <RoutedErrorBoundary>
-      <Switch>
-        <Route path="/" component={Dashboard} />
-        <Route path="/verify" component={Verify} />
-        <Route path="/build" component={Build} />
-        <Route path="/decode" component={Decode} />
-        <Route path="/puzzles" component={Puzzles} />
-        <Route path="/puzzles/:number" component={PuzzleDetail} />
-        <Route path="/monitor" component={Monitor} />
-        <Route path="/security" component={Security} />
-        <Route path="/legal" component={Legal} />
-        <Route component={NotFound} />
-      </Switch>
-    </RoutedErrorBoundary>
-  );
-}
-
-function RoutedErrorBoundary({ children }: { children: ReactNode }) {
+export function Router() {
   const [location] = useLocation();
-  return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const { browserOnline } = useWorkbench();
+  const loaders = useMemo(() => ({
+    // A failed native import can stay rejected in the browser's module map.
+    // The retry query gives that deferred page a fresh module identity.
+    NotFound: () => retryAttempt ? import('@/pages/not-found?retry') : import('@/pages/not-found'),
+    Dashboard: () => retryAttempt ? import('@/pages/dashboard?retry') : import('@/pages/dashboard'),
+    Verify: () => retryAttempt ? import('@/pages/verify?retry') : import('@/pages/verify'),
+    Build: () => retryAttempt ? import('@/pages/build?retry') : import('@/pages/build'),
+    Decode: () => retryAttempt ? import('@/pages/decode?retry') : import('@/pages/decode'),
+    Puzzles: () => retryAttempt ? import('@/pages/puzzles?retry') : import('@/pages/puzzles'),
+    PuzzleDetail: () => retryAttempt ? import('@/pages/puzzle-detail?retry') : import('@/pages/puzzle-detail'),
+    Monitor: () => retryAttempt ? import('@/pages/monitor?retry') : import('@/pages/monitor'),
+    Convert: () => retryAttempt ? import('@/pages/convert?retry') : import('@/pages/convert'),
+    Keys: () => retryAttempt ? import('@/pages/keys?retry') : import('@/pages/keys'),
+    Encrypt: () => retryAttempt ? import('@/pages/encrypt?retry') : import('@/pages/encrypt'),
+    Practice: () => retryAttempt ? import('@/pages/practice?retry') : import('@/pages/practice'),
+    Security: () => retryAttempt ? import('@/pages/security?retry') : import('@/pages/security'),
+    Legal: () => retryAttempt ? import('@/pages/legal?retry') : import('@/pages/legal'),
+  }), [retryAttempt]);
+  const pages = useMemo(() => ({
+    NotFound: lazy(loaders.NotFound),
+    Dashboard: lazy(loaders.Dashboard),
+    Verify: lazy(loaders.Verify),
+    Build: lazy(loaders.Build),
+    Decode: lazy(loaders.Decode),
+    Puzzles: lazy(loaders.Puzzles),
+    PuzzleDetail: lazy(loaders.PuzzleDetail),
+    Monitor: lazy(loaders.Monitor),
+    // Owner sign-in stays online-only and is not part of local tool preparation.
+    OwnerAccount: lazy(() => import('@/pages/owner-account')),
+    Convert: lazy(loaders.Convert),
+    Keys: lazy(loaders.Keys),
+    Encrypt: lazy(loaders.Encrypt),
+    Practice: lazy(loaders.Practice),
+    Security: lazy(loaders.Security),
+    Legal: lazy(loaders.Legal),
+  }), [loaders]);
+
+  return (
+    <>
+    <OfflinePreparation
+      key={retryAttempt}
+      prepare={() => Promise.all(Object.values(loaders).map((load) => load()))}
+      onReset={() => setRetryAttempt((attempt) => attempt + 1)}
+    />
+    <ErrorBoundary
+      resetKey={location}
+      browserOnline={browserOnline}
+      onRetry={() => setRetryAttempt((attempt) => attempt + 1)}
+    >
+      <Suspense fallback={<div className="p-6 text-sm text-muted-foreground" role="status" aria-live="polite">Loading page…</div>}>
+        <Switch>
+          <Route path="/" component={pages.Dashboard} />
+          <Route path="/verify" component={pages.Verify} />
+          <Route path="/build" component={pages.Build} />
+          <Route path="/decode" component={pages.Decode} />
+          <Route path="/puzzles" component={pages.Puzzles} />
+          <Route path="/puzzles/:number" component={pages.PuzzleDetail} />
+          <Route path="/monitor" component={pages.Monitor} />
+          <Route path="/sign-in/*?" component={pages.OwnerAccount} />
+          <Route path="/sign-up/*?" component={pages.OwnerAccount} />
+          <Route path="/account" component={pages.OwnerAccount} />
+          <Route path="/convert" component={pages.Convert} />
+          <Route path="/keys" component={pages.Keys} />
+          <Route path="/encrypt" component={pages.Encrypt} />
+          <Route path="/practice" component={pages.Practice} />
+          <Route path="/security" component={pages.Security} />
+          <Route path="/legal" component={pages.Legal} />
+          <Route component={pages.NotFound} />
+        </Switch>
+      </Suspense>
+    </ErrorBoundary>
+    </>
+  );
 }
 
 function App() {
@@ -52,6 +99,7 @@ function App() {
       <TooltipProvider>
         <WorkbenchProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <OwnerSession />
             <Shell>
               <Router />
             </Shell>

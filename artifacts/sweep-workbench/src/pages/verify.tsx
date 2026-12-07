@@ -23,7 +23,7 @@ export default function Verify() {
     <div>
       <PageHeader kicker="Step zero" title="Verify the key">Prove the key is real, find which puzzle it unlocks, and see everything it derives before a single byte touches the network.</PageHeader>
       <Panel kicker="Secure input" title="Private key">
-        <KeyInput onResult={(r, e) => { setResult(r); setError(e); setPicked(null); }} />
+        <KeyInput showCharacterCount onResult={(r, e) => { setResult(r); setError(e); setPicked(null); }} />
       </Panel>
 
       <div className="mt-4 space-y-4">

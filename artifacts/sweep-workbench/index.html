@@ -12,10 +12,31 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Puzzle Sweep Workbench" />
     <meta name="twitter:description" content="Puzzle Sweep Workbench — built on Replit. Update this description to reflect the app." />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%23FF3C00'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      // Apply the saved theme before first paint so dark mode does not flash light.
+      // "system" follows the device's prefers-color-scheme setting; "scheduled" is dark
+      // between psw.themeDarkFrom and psw.themeDarkUntil (local time, may cross midnight).
+      // Keep in sync with resolvedTheme in src/context/workbench.tsx.
+      try {
+        var t = localStorage.getItem("psw.theme");
+        var dark;
+        if (t === "light") dark = false;
+        else if (t === "system") dark = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        else if (t === "scheduled") {
+          var re = /^([01]\d|2[0-3]):([0-5]\d)$/;
+          var mins = function (v, d) { var m = re.exec(v || "") || re.exec(d); return Number(m[1]) * 60 + Number(m[2]); };
+          var from = mins(localStorage.getItem("psw.themeDarkFrom"), "19:00");
+          var until = mins(localStorage.getItem("psw.themeDarkUntil"), "07:00");
+          var d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+          dark = from === until ? false : from < until ? (now >= from && now < until) : (now >= from || now < until);
+        } else dark = true;
+        if (dark) document.documentElement.classList.add("dark");
+      } catch (e) { document.documentElement.classList.add("dark"); }
+    </script>
   </head>
   <body>
     <div id="root"></div>

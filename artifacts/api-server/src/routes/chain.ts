@@ -128,6 +128,10 @@ router.get("/chain/address/:address", async (req, res) => {
   }
   if (balances.size > 1)
     discrepancies.push(`Confirmed balance differs: ${[...balances].map(([b, s]) => `${s.join(", ")} = ${b} sats`).join("; ")}`);
+  const txCounts = new Map<number, string[]>();
+  for (const vw of okViews) txCounts.set(vw.summary!.txCount, [...(txCounts.get(vw.summary!.txCount) ?? []), SOURCE_LABELS[vw.source]]);
+  if (txCounts.size > 1)
+    discrepancies.push(`Transaction counts differ: ${[...txCounts].map(([n, s]) => `${s.join(", ")} = ${n}`).join("; ")}. A source that reports fewer may be behind or missing history.`);
   const fingerprints = okViews.map((vw) => [vw.summary!.confirmedBalance.toString(), ...vw.utxos!.filter((u) => u.confirmed).map((u) => `${u.txid}:${u.vout}:${u.value}`).sort()].join("|"));
   const counts = new Map<string, number>();
   fingerprints.forEach((f) => counts.set(f, (counts.get(f) ?? 0) + 1));
@@ -217,7 +221,8 @@ router.get("/chain/fees", async (_req, res) => {
       ALL.map(async (s) => {
         const r = await timed(() => fees(s));
         const v = r.value;
-        const ok = !!v && [v.fastest, v.halfHour, v.hour, v.economy].every((n) => Number.isFinite(n) && n > 0 && n < 100_000);
+        // A source may report 0 for the slower tiers when the mempool is nearly empty; that is real data, not an error.
+        const ok = !!v && v.fastest > 0 && [v.fastest, v.halfHour, v.hour, v.economy].every((n) => Number.isFinite(n) && n >= 0 && n < 100_000);
         return { source: s, label: SOURCE_LABELS[s], ok, error: ok ? null : r.error ?? "Invalid fee data", fastest: ok ? v!.fastest : null, halfHour: ok ? v!.halfHour : null, hour: ok ? v!.hour : null, economy: ok ? v!.economy : null };
       }),
     ),
@@ -228,7 +233,8 @@ router.get("/chain/fees", async (_req, res) => {
     const s = [...xs].sort((a, b) => a - b);
     return s.length ? (s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2) : 1;
   };
-  const r2 = (n: number) => Math.round(n * 100) / 100;
+  // Presets never go below 1 sat/vB: many nodes still refuse to relay anything cheaper.
+  const r2 = (n: number) => Math.max(1, Math.round(n * 100) / 100);
   const fastestAll = ok.map((r) => r.fastest!);
   const consensus = {
     fastest: r2(fastestAll.length ? Math.max(...fastestAll) : 1),

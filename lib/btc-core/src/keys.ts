@@ -502,3 +502,21 @@ export async function parsePrivateKey(input: string, opts: ParseKeyOptions = {})
     warnings,
   };
 }
+
+/** Encrypt a private key with a passphrase (BIP38, non-EC-multiplied). Takes a few seconds (scrypt). */
+export async function encryptBip38(privateKeyHex: string, passphrase: string, compressed: boolean): Promise<string> {
+  if (!passphrase) throw new Error("Enter a passphrase to encrypt with");
+  const priv = hexToBytes(privateKeyHex.replace(/^0x/i, "").padStart(64, "0"));
+  const k = bytesToBig(priv);
+  if (k <= 0n || k >= CURVE_N) throw new Error("Private key out of range");
+  const pub = secp256k1.getPublicKey(priv, compressed);
+  const addr = base58checkEncode(concat(new Uint8Array([0x00]), hash160(pub)));
+  const addrHash = sha256d(utf8(addr)).slice(0, 4);
+  const dk = await scryptAsync(utf8(passphrase.normalize("NFC")), addrHash, { N: 16384, r: 8, p: 8, dkLen: 64 });
+  const dh1 = dk.slice(0, 32), dh2 = dk.slice(32, 64);
+  const x = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) x[i] = priv[i]! ^ dh1[i]!;
+  // One cipher instance per block: the library refuses to reuse an instance for encryption.
+  const enc = (b: Uint8Array) => ecb(dh2, { disablePadding: true }).encrypt(b);
+  return base58checkEncode(concat(new Uint8Array([0x01, 0x42, compressed ? 0xe0 : 0xc0]), addrHash, enc(x.slice(0, 16)), enc(x.slice(16))));
+}

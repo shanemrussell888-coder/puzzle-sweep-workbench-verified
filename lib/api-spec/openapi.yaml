@@ -194,6 +194,30 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /monitor/access:
+    get:
+      operationId: getMonitorAccess
+      tags: [puzzles]
+      summary: Current session's server-verified monitor permissions
+      responses:
+        "200":
+          description: Current permissions (never cached)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, role, canOperate]
+                properties:
+                  authenticated:
+                    type: boolean
+                  role:
+                    type: string
+                    enum: [visitor, viewer, owner]
+                  canOperate:
+                    type: boolean
+        "503":
+          $ref: "#/components/responses/MonitorAuthUnavailable"
+
   /monitor/summary:
     get:
       operationId: getMonitorSummary
@@ -238,7 +262,10 @@ paths:
       operationId: acknowledgeAlert
       tags: [puzzles]
       summary: Mark an alert as acknowledged
+      security:
+        - ClerkSession: []
       parameters:
+        - $ref: "#/components/parameters/MonitorAction"
         - name: id
           in: path
           required: true
@@ -251,6 +278,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MonitorAlert"
+
+        "403":
+          $ref: "#/components/responses/MonitorForbidden"
+        "503":
+          $ref: "#/components/responses/MonitorAuthUnavailable"
+
+  /monitor/history:
+    get:
+      operationId: listMonitorHistory
+      tags: [puzzles]
+      summary: Owner-only action history, newest first
+      description: |
+        Requires a currently verified monitor owner; never cached. Only authorized
+        attempts are recorded. Authorization and CSRF denials do not create entries.
+        Accepted means a scan request was accepted (possibly reusing a running scan),
+        not that the scan completed. Pending means intent was saved but the outcome
+        is unknown, for example after a process interruption or audit storage failure.
+        No request payloads or raw errors are recorded.
+      security:
+        - ClerkSession: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: before
+          in: query
+          description: Return entries with an id lower than this cursor
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+      responses:
+        "200":
+          description: Action history; an empty page means no older entries
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MonitorOwnerAction"
+        "400":
+          description: Invalid pagination parameters
+        "403":
+          $ref: "#/components/responses/MonitorForbidden"
+        "503":
+          $ref: "#/components/responses/MonitorAuthUnavailable"
 
   /monitor/runs:
     get:
@@ -272,6 +354,10 @@ paths:
       operationId: triggerScan
       tags: [puzzles]
       summary: Start a scan of all puzzle addresses now (runs in background)
+      security:
+        - ClerkSession: []
+      parameters:
+        - $ref: "#/components/parameters/MonitorAction"
       responses:
         "202":
           description: Scan started (or already running)
@@ -279,6 +365,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScanRun"
+
+        "403":
+          $ref: "#/components/responses/MonitorForbidden"
+        "503":
+          $ref: "#/components/responses/MonitorAuthUnavailable"
 
   /monitor/settings:
     get:
@@ -296,6 +387,10 @@ paths:
       operationId: updateMonitorSettings
       tags: [puzzles]
       summary: Update monitor schedule settings
+      security:
+        - ClerkSession: []
+      parameters:
+        - $ref: "#/components/parameters/MonitorAction"
       requestBody:
         required: true
         content:
@@ -310,7 +405,113 @@ paths:
               schema:
                 $ref: "#/components/schemas/MonitorSettings"
 
+        "403":
+          $ref: "#/components/responses/MonitorForbidden"
+        "503":
+          $ref: "#/components/responses/MonitorAuthUnavailable"
+
+  /monitor/notifications:
+    get:
+      operationId: getNotificationSettings
+      tags: [puzzles]
+      summary: Notification status publicly; destination/contact details only for verified owners
+      responses:
+        "200":
+          description: Public channel status or owner settings. Contact fields, destination hints and provider errors are omitted for visitors.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettings"
+    put:
+      operationId: updateNotificationSettings
+      tags: [puzzles]
+      summary: Update external alert delivery settings
+      security:
+        - ClerkSession: []
+      parameters:
+        - $ref: "#/components/parameters/MonitorAction"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationSettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettings"
+        "400":
+          description: Invalid settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+        "403":
+          $ref: "#/components/responses/MonitorForbidden"
+        "503":
+          $ref: "#/components/responses/MonitorAuthUnavailable"
+
+  /monitor/notifications/test:
+    post:
+      operationId: sendTestNotification
+      tags: [puzzles]
+      summary: Send a test alert through one saved channel
+      security:
+        - ClerkSession: []
+      parameters:
+        - $ref: "#/components/parameters/MonitorAction"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationTestInput"
+      responses:
+        "200":
+          description: Delivery result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTestResult"
+
+        "403":
+          $ref: "#/components/responses/MonitorForbidden"
+        "503":
+          $ref: "#/components/responses/MonitorAuthUnavailable"
+
 components:
+  securitySchemes:
+    ClerkSession:
+      type: apiKey
+      in: cookie
+      name: __session
+      description: Clerk-verified session; current private metadata must grant the owner role for monitor writes.
+  parameters:
+    MonitorAction:
+      name: X-Monitor-Action
+      in: header
+      required: true
+      description: Same-origin CSRF marker, not a substitute for ownership.
+      schema:
+        type: string
+        enum: ["1"]
+  responses:
+    MonitorForbidden:
+      description: Forbidden. Requires authenticated monitor ownership and a trusted request.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    MonitorAuthUnavailable:
+      description: Permissions could not be verified; no action was taken.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
   schemas:
     HealthStatus:
       type: object
@@ -325,6 +526,8 @@ components:
       required: [error]
       properties:
         error:
+          type: string
+        code:
           type: string
 
     SourceStatus:
@@ -715,9 +918,44 @@ components:
           type: ["string", "null"]
         acknowledged:
           type: boolean
+        notifyStatus:
+          type: string
+          description: Overall external delivery state - skipped, pending, sending, sent, partial (some channels failed), failed, duplicate
+        deliveries:
+          type: array
+          description: Delivery state for each channel the alert was routed to
+          items:
+            $ref: "#/components/schemas/AlertDelivery"
         createdAt:
           type: string
           format: date-time
+
+    MonitorOwnerAction:
+      type: object
+      required: [id, actorId, action, outcome, resourceId, createdAt, finishedAt]
+      properties:
+        id:
+          type: integer
+        actorId:
+          type: string
+          description: Verified authentication-provider user id, not an email or display name
+        action:
+          type: string
+          enum: [scan_requested, schedule_changed, alert_acknowledged]
+        outcome:
+          type: string
+          enum: [pending, accepted, succeeded, rejected, failed]
+        resourceId:
+          type: integer
+          nullable: true
+          description: Scan run id, settings singleton id, or acknowledged alert id
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
 
     ScanRun:
       type: object
@@ -797,3 +1035,148 @@ components:
           type: integer
           minimum: 10
           maximum: 1440
+
+    NotificationChannel:
+      type: string
+      enum: [ntfy, telegram, discord, slack, webhook, email, phone]
+
+    AlertDelivery:
+      type: object
+      description: Public delivery status only. Raw provider diagnostics are never exposed in alert history.
+      required: [channel, status]
+      properties:
+        channel:
+          $ref: "#/components/schemas/NotificationChannel"
+        status:
+          type: string
+          description: pending, sending, sent, failed, duplicate, skipped
+        sentAt:
+          type: ["string", "null"]
+          format: date-time
+
+    NotificationChannelSettings:
+      type: object
+      required: [channel, enabled, targetConfigured]
+      properties:
+        channel:
+          $ref: "#/components/schemas/NotificationChannel"
+        enabled:
+          type: boolean
+        targetConfigured:
+          type: boolean
+        targetHint:
+          type: ["string", "null"]
+          description: Masked form of the saved URL, bot token, email API key or Twilio auth token
+        telegramChatId:
+          type: ["string", "null"]
+        emailTo:
+          type: ["string", "null"]
+          description: Recipient address for the email channel
+        emailFrom:
+          type: ["string", "null"]
+          description: Sender address for the email channel (null uses the provider's test sender)
+        twilioAccountSid:
+          type: ["string", "null"]
+          description: Twilio Account SID for the phone channel
+        phoneTo:
+          type: ["string", "null"]
+          description: Number that receives phone alerts (E.164, e.g. +14155550123)
+        phoneFrom:
+          type: ["string", "null"]
+          description: The user's Twilio number that alerts are sent from (E.164)
+        phoneMode:
+          oneOf:
+            - $ref: "#/components/schemas/PhoneMode"
+            - type: "null"
+        lastTestAt:
+          type: ["string", "null"]
+          format: date-time
+        lastTestOk:
+          type: ["boolean", "null"]
+        lastTestError:
+          type: ["string", "null"]
+        lastDeliveryAt:
+          type: ["string", "null"]
+          format: date-time
+        lastDeliveryError:
+          type: ["string", "null"]
+
+    NotificationSettings:
+      type: object
+      required: [enabled, includeWarnings, channels]
+      properties:
+        enabled:
+          type: boolean
+          description: Master switch; alerts go to every enabled channel
+        includeWarnings:
+          type: boolean
+          description: Also send warning-level alerts, not only critical ones
+        channels:
+          type: array
+          description: One entry per supported channel, in display order
+          items:
+            $ref: "#/components/schemas/NotificationChannelSettings"
+
+    NotificationChannelInput:
+      type: object
+      required: [channel, enabled]
+      properties:
+        channel:
+          $ref: "#/components/schemas/NotificationChannel"
+        enabled:
+          type: boolean
+        target:
+          type: ["string", "null"]
+          description: New URL, Telegram bot token, Resend API key or Twilio auth token. Omit to keep the saved one.
+        clear:
+          type: boolean
+          description: Delete the saved destination for this channel
+        telegramChatId:
+          type: ["string", "null"]
+        emailTo:
+          type: ["string", "null"]
+        emailFrom:
+          type: ["string", "null"]
+        twilioAccountSid:
+          type: ["string", "null"]
+        phoneTo:
+          type: ["string", "null"]
+        phoneFrom:
+          type: ["string", "null"]
+        phoneMode:
+          $ref: "#/components/schemas/PhoneMode"
+
+    PhoneMode:
+      type: string
+      description: Phone channel delivery - a text message or a voice call that reads the alert aloud
+      enum: [sms, call]
+
+    NotificationSettingsInput:
+      type: object
+      required: [enabled, includeWarnings]
+      properties:
+        enabled:
+          type: boolean
+        includeWarnings:
+          type: boolean
+        channels:
+          type: array
+          description: Channels to update; channels not listed keep their saved settings
+          items:
+            $ref: "#/components/schemas/NotificationChannelInput"
+
+    NotificationTestInput:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          $ref: "#/components/schemas/NotificationChannel"
+
+    NotificationTestResult:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string

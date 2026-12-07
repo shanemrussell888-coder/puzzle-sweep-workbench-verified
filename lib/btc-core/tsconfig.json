@@ -6,7 +6,7 @@
     "emitDeclarationOnly": true,
     "outDir": "dist",
     "rootDir": "src",
-    "lib": ["esnext"],
+    "lib": ["esnext", "dom"],
     "types": []
   },
   "include": ["src"]

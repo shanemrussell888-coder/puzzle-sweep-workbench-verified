@@ -35,12 +35,21 @@ import type {
   BroadcastReport,
   ErrorResponse,
   FeeReport,
+  GetMonitorAccess200,
   HealthStatus,
   ListAlertsParams,
+  ListMonitorHistoryParams,
   MonitorAlert,
+  MonitorAuthUnavailableResponse,
+  MonitorForbiddenResponse,
+  MonitorOwnerAction,
   MonitorSettings,
   MonitorSettingsInput,
   MonitorSummary,
+  NotificationSettings,
+  NotificationSettingsInput,
+  NotificationTestInput,
+  NotificationTestResult,
   PuzzleDetail,
   PuzzleStatus,
   RawTxReport,
@@ -973,6 +982,107 @@ export function useGetPuzzle<TData = Awaited<ReturnType<typeof getPuzzle>>, TErr
 
 
 
+export const getGetMonitorAccessUrl = () => {
+
+
+
+
+  return `/api/monitor/access`
+}
+
+/**
+ * @summary Current session's server-verified monitor permissions
+ */
+export const getMonitorAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetMonitorAccess200> => {
+
+  return customFetch<GetMonitorAccess200>(getGetMonitorAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMonitorAccessQueryKey = () => {
+    return [
+    `/api/monitor/access`
+    ] as const;
+    }
+
+
+export const getGetMonitorAccessQueryOptions = <TData = Awaited<ReturnType<typeof getMonitorAccess>>, TError = ErrorType<MonitorAuthUnavailableResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMonitorAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMonitorAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMonitorAccess>>> = ({ signal }) => getMonitorAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMonitorAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMonitorAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getMonitorAccess>>>
+export type GetMonitorAccessQueryError = ErrorType<MonitorAuthUnavailableResponse>
+
+
+export function useGetMonitorAccess<TData = Awaited<ReturnType<typeof getMonitorAccess>>, TError = ErrorType<MonitorAuthUnavailableResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMonitorAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMonitorAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getMonitorAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMonitorAccess<TData = Awaited<ReturnType<typeof getMonitorAccess>>, TError = ErrorType<MonitorAuthUnavailableResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMonitorAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMonitorAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getMonitorAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMonitorAccess<TData = Awaited<ReturnType<typeof getMonitorAccess>>, TError = ErrorType<MonitorAuthUnavailableResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMonitorAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Current session's server-verified monitor permissions
+ */
+
+export function useGetMonitorAccess<TData = Awaited<ReturnType<typeof getMonitorAccess>>, TError = ErrorType<MonitorAuthUnavailableResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMonitorAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMonitorAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetMonitorSummaryUrl = () => {
 
 
@@ -1210,7 +1320,7 @@ export const acknowledgeAlert = async (id: number, options?: Parameters<typeof c
 
 export const getAcknowledgeAlertMutationKey = () => ['acknowledgeAlert'] as const;
 
-export const getAcknowledgeAlertMutationOptions = <TError = ErrorType<unknown>,
+export const getAcknowledgeAlertMutationOptions = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acknowledgeAlert>>, TError,AcknowledgeAlertMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof acknowledgeAlert>>, TError,AcknowledgeAlertMutationVariables, TContext> => {
 
@@ -1239,13 +1349,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type AcknowledgeAlertMutationResult = NonNullable<Awaited<ReturnType<typeof acknowledgeAlert>>>
 
-    export type AcknowledgeAlertMutationError = ErrorType<unknown>
+    export type AcknowledgeAlertMutationError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>
     export type AcknowledgeAlertMutationVariables = {id: number}
 
     /**
  * @summary Mark an alert as acknowledged
  */
-export const useAcknowledgeAlert = <TError = ErrorType<unknown>,
+export const useAcknowledgeAlert = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acknowledgeAlert>>, TError,AcknowledgeAlertMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof acknowledgeAlert>>,
@@ -1255,6 +1365,120 @@ export const useAcknowledgeAlert = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getAcknowledgeAlertMutationOptions(options), queryClient);
     }
+
+export const getListMonitorHistoryUrl = (params?: ListMonitorHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/monitor/history?${stringifiedParams}` : `/api/monitor/history`
+}
+
+/**
+ * Requires a currently verified monitor owner; never cached. Only authorized
+ * attempts are recorded. Authorization and CSRF denials do not create entries.
+ * Accepted means a scan request was accepted (possibly reusing a running scan),
+ * not that the scan completed. Pending means intent was saved but the outcome
+ * is unknown, for example after a process interruption or audit storage failure.
+ * No request payloads or raw errors are recorded.
+ * @summary Owner-only action history, newest first
+ */
+export const listMonitorHistory = async (params?: ListMonitorHistoryParams, options?: Parameters<typeof customFetch>[1]): Promise<MonitorOwnerAction[]> => {
+
+  return customFetch<MonitorOwnerAction[]>(getListMonitorHistoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMonitorHistoryQueryKey = (params?: ListMonitorHistoryParams,) => {
+    return [
+    `/api/monitor/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListMonitorHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listMonitorHistory>>, TError = ErrorType<void | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>>(params?: ListMonitorHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMonitorHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMonitorHistoryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMonitorHistory>>> = ({ signal }) => listMonitorHistory(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMonitorHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMonitorHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listMonitorHistory>>>
+export type ListMonitorHistoryQueryError = ErrorType<void | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>
+
+
+export function useListMonitorHistory<TData = Awaited<ReturnType<typeof listMonitorHistory>>, TError = ErrorType<void | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>>(
+ params: undefined |  ListMonitorHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMonitorHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMonitorHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listMonitorHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMonitorHistory<TData = Awaited<ReturnType<typeof listMonitorHistory>>, TError = ErrorType<void | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>>(
+ params?: ListMonitorHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMonitorHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMonitorHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listMonitorHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMonitorHistory<TData = Awaited<ReturnType<typeof listMonitorHistory>>, TError = ErrorType<void | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>>(
+ params?: ListMonitorHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMonitorHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Owner-only action history, newest first
+ */
+
+export function useListMonitorHistory<TData = Awaited<ReturnType<typeof listMonitorHistory>>, TError = ErrorType<void | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>>(
+ params?: ListMonitorHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMonitorHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMonitorHistoryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListScanRunsUrl = () => {
 
@@ -1385,7 +1609,7 @@ export const triggerScan = async ( options?: Parameters<typeof customFetch>[1]):
 
 export const getTriggerScanMutationKey = () => ['triggerScan'] as const;
 
-export const getTriggerScanMutationOptions = <TError = ErrorType<unknown>,
+export const getTriggerScanMutationOptions = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,void, TContext> => {
 
@@ -1414,13 +1638,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type TriggerScanMutationResult = NonNullable<Awaited<ReturnType<typeof triggerScan>>>
 
-    export type TriggerScanMutationError = ErrorType<unknown>
+    export type TriggerScanMutationError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>
 
 
     /**
  * @summary Start a scan of all puzzle addresses now (runs in background)
  */
-export const useTriggerScan = <TError = ErrorType<unknown>,
+export const useTriggerScan = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof triggerScan>>,
@@ -1574,7 +1798,7 @@ return customFetch<MonitorSettings>(getUpdateMonitorSettingsUrl(),
 
 export const getUpdateMonitorSettingsMutationKey = () => ['updateMonitorSettings'] as const;
 
-export const getUpdateMonitorSettingsMutationOptions = <TError = ErrorType<unknown>,
+export const getUpdateMonitorSettingsMutationOptions = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMonitorSettings>>, TError,UpdateMonitorSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateMonitorSettings>>, TError,UpdateMonitorSettingsMutationVariables, TContext> => {
 
@@ -1603,13 +1827,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateMonitorSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateMonitorSettings>>>
     export type UpdateMonitorSettingsMutationBody = BodyType<MonitorSettingsInput>
-    export type UpdateMonitorSettingsMutationError = ErrorType<unknown>
+    export type UpdateMonitorSettingsMutationError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>
     export type UpdateMonitorSettingsMutationVariables = {data: BodyType<MonitorSettingsInput>}
 
     /**
  * @summary Update monitor schedule settings
  */
-export const useUpdateMonitorSettings = <TError = ErrorType<unknown>,
+export const useUpdateMonitorSettings = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMonitorSettings>>, TError,UpdateMonitorSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof updateMonitorSettings>>,
@@ -1618,5 +1842,282 @@ export const useUpdateMonitorSettings = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdateMonitorSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetNotificationSettingsUrl = () => {
+
+
+
+
+  return `/api/monitor/notifications`
+}
+
+/**
+ * @summary Notification status publicly; destination/contact details only for verified owners
+ */
+export const getNotificationSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<NotificationSettings> => {
+
+  return customFetch<NotificationSettings>(getGetNotificationSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetNotificationSettingsQueryKey = () => {
+    return [
+    `/api/monitor/notifications`
+    ] as const;
+    }
+
+
+export const getGetNotificationSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetNotificationSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getNotificationSettings>>> = ({ signal }) => getNotificationSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetNotificationSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getNotificationSettings>>>
+export type GetNotificationSettingsQueryError = ErrorType<unknown>
+
+
+export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNotificationSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getNotificationSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNotificationSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getNotificationSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Notification status publicly; destination/contact details only for verified owners
+ */
+
+export function useGetNotificationSettings<TData = Awaited<ReturnType<typeof getNotificationSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetNotificationSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateNotificationSettingsUrl = () => {
+
+
+
+
+  return `/api/monitor/notifications`
+}
+
+/**
+ * @summary Update external alert delivery settings
+ */
+export const updateNotificationSettings = async (notificationSettingsInput: NotificationSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<NotificationSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<NotificationSettings>(getUpdateNotificationSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(notificationSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateNotificationSettingsMutationKey = () => ['updateNotificationSettings'] as const;
+
+export const getUpdateNotificationSettingsMutationOptions = <TError = ErrorType<ErrorResponse | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateNotificationSettings>>, TError,UpdateNotificationSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateNotificationSettings>>, TError,UpdateNotificationSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateNotificationSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateNotificationSettings>>, UpdateNotificationSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateNotificationSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateNotificationSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateNotificationSettings>>>
+    export type UpdateNotificationSettingsMutationBody = BodyType<NotificationSettingsInput>
+    export type UpdateNotificationSettingsMutationError = ErrorType<ErrorResponse | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>
+    export type UpdateNotificationSettingsMutationVariables = {data: BodyType<NotificationSettingsInput>}
+
+    /**
+ * @summary Update external alert delivery settings
+ */
+export const useUpdateNotificationSettings = <TError = ErrorType<ErrorResponse | MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateNotificationSettings>>, TError,UpdateNotificationSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateNotificationSettings>>,
+        TError,
+        UpdateNotificationSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateNotificationSettingsMutationOptions(options), queryClient);
+    }
+
+export const getSendTestNotificationUrl = () => {
+
+
+
+
+  return `/api/monitor/notifications/test`
+}
+
+/**
+ * @summary Send a test alert through one saved channel
+ */
+export const sendTestNotification = async (notificationTestInput: NotificationTestInput, options?: Parameters<typeof customFetch>[1]): Promise<NotificationTestResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<NotificationTestResult>(getSendTestNotificationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(notificationTestInput)
+  }
+);}
+
+
+
+
+
+export const getSendTestNotificationMutationKey = () => ['sendTestNotification'] as const;
+
+export const getSendTestNotificationMutationOptions = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendTestNotification>>, TError,SendTestNotificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendTestNotification>>, TError,SendTestNotificationMutationVariables, TContext> => {
+
+const mutationKey = getSendTestNotificationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendTestNotification>>, SendTestNotificationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendTestNotification(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendTestNotificationMutationResult = NonNullable<Awaited<ReturnType<typeof sendTestNotification>>>
+    export type SendTestNotificationMutationBody = BodyType<NotificationTestInput>
+    export type SendTestNotificationMutationError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>
+    export type SendTestNotificationMutationVariables = {data: BodyType<NotificationTestInput>}
+
+    /**
+ * @summary Send a test alert through one saved channel
+ */
+export const useSendTestNotification = <TError = ErrorType<MonitorForbiddenResponse | MonitorAuthUnavailableResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendTestNotification>>, TError,SendTestNotificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendTestNotification>>,
+        TError,
+        SendTestNotificationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendTestNotificationMutationOptions(options), queryClient);
     }
 

@@ -8,11 +8,14 @@
  */
 import type { CheckResult } from "./types";
 import { PUZZLES } from "./puzzles";
-import { deriveKey, parsePrivateKey } from "./keys";
+import { deriveKey, encryptBip38, parsePrivateKey } from "./keys";
 import { validateAddress } from "./address";
 import { buildSweepTransaction } from "./tx";
 import { decodeTransaction } from "./decode";
 import { annotateRawTx } from "./annotate";
+import { getPracticeKeys, getPracticeDestinations } from "./practice";
+import { convertAddress, convertPublicKey } from "./convert";
+import { decryptLocalData, encryptLocalData } from "./local-encryption";
 import { parseBtcAmount, parseFeeRate } from "./amount";
 import { base58checkEncode, bytesToHex, concat, hash160, hexToBytes } from "./util";
 
@@ -91,11 +94,37 @@ export async function runSelfTest(opts: { includeBip38?: boolean } = {}): Promis
       const k = r.interpretations[0]?.key;
       return [k?.wifCompressed === "L44B5gGEpqEDRS9vVPz7QT35jcBG2r3CZwSwQ4fCewXAhAhqGVpP", k?.wifCompressed ?? r.errors.join("; ")];
     });
+    await safe("bip38-enc", "BIP38 encryption test vectors", async () => {
+      const u = await encryptBip38("cbf4b9f70470856bb4f40f80b87edb90865997ffee6df315ab166d713af433a5", "TestingOneTwoThree", false);
+      const c = await encryptBip38("cbf4b9f70470856bb4f40f80b87edb90865997ffee6df315ab166d713af433a5", "TestingOneTwoThree", true);
+      const ok = u === "6PRVWUbkzzsbcVac2qwfssoUJAN1Xhrg6bNk8J7Nzm5H7kxEbn2Nh2ZoGg" && c === "6PYNKZ1EAgYgmQfmNVamxyXVWHzK5s6DGhwP4J5o44cvXdoY7sRzhtpUeo";
+      return [ok, ok ? "uncompressed + compressed match BIP38 spec" : u + " / " + c];
+    });
   }
 
   await safe("wif-typo", "WIF with a typo is rejected", async () => {
     const r = await parsePrivateKey("KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWm");
     return [!r.ok && r.interpretations.length === 0, r.errors[0] ?? "accepted!"];
+  });
+  await safe("local-encryption", "Local encryption round-trips and rejects wrong passwords or tampering", async () => {
+    const pkg = await encryptLocalData("private key: abc123\nraw transaction: 01000000", "test-only passphrase");
+    const roundTrip = await decryptLocalData(pkg, "test-only passphrase");
+    let wrongPasswordRejected = false;
+    try { await decryptLocalData(pkg, "wrong passphrase"); } catch { wrongPasswordRejected = true; }
+    const tampered = { ...pkg, ciphertext: pkg.ciphertext.slice(0, -4) + "AAAA" };
+    let tamperingRejected = false;
+    try { await decryptLocalData(tampered, "test-only passphrase"); } catch { tamperingRejected = true; }
+    return [roundTrip === "private key: abc123\nraw transaction: 01000000" && wrongPasswordRejected && tamperingRejected, "AES-GCM authenticated package; no plaintext stored"];
+  });
+  await safe("local-encryption-size", "Encryption handles its 2 MiB limit and refuses oversized or malformed packages", async () => {
+    const text = "test data ".repeat(209716).slice(0, 2 * 1024 * 1024);
+    const pkg = await encryptLocalData(text, "size-boundary-test-only");
+    const roundTrip = await decryptLocalData(JSON.stringify(pkg), "size-boundary-test-only");
+    let oversizedRejected = false;
+    try { await encryptLocalData(text + "x", "size-boundary-test-only"); } catch { oversizedRejected = true; }
+    let malformedRejected = false;
+    try { await decryptLocalData({ ...pkg, ciphertext: "A=AA" }, "size-boundary-test-only"); } catch { malformedRejected = true; }
+    return [roundTrip === text && oversizedRejected && malformedRejected, "maximum-size round trip; invalid Base64 and over-limit data rejected"];
   });
   await safe("puzzle-detect", "Puzzle key in decimal is recognised", async () => {
     const r = await parsePrivateKey("8"); // puzzle #4 key = 8
@@ -215,6 +244,49 @@ export async function runSelfTest(opts: { includeBip38?: boolean } = {}): Promis
       notes.push(a.type + " " + an.segments.length);
     }
     return [true, notes.join(", ") + " parts"];
+  });
+
+  // 9. Practice keys: each parses in its own format and builds a valid, fully labelled sweep
+  await safe("practice", "All 10 practice keys parse and sign a sweep", async () => {
+    const dest = getPracticeDestinations().destination;
+    const keys = getPracticeKeys();
+    for (const p of keys) {
+      const r = await parsePrivateKey(p.value, { format: p.format, bip38Passphrase: p.passphrase });
+      const it = r.interpretations[r.recommendedIndex ?? 0];
+      if (!it || it.checks.some((c) => c.status === "fail")) return [false, `#${p.id} ${p.formatLabel} did not parse: ${r.errors.join("; ")}`];
+      const b = buildSweepTransaction({ privateKeyHex: it.key.privateKeyHex, utxos: p.coins.map((c) => ({ ...c, origin: "manual" as const })), mode: "sweep", destinationAddress: dest, feeMode: "rate", feeRateSatVb: 5, rbf: true });
+      if (!b.ok || !b.tx) return [false, `#${p.id} build failed: ${b.errors.join("; ")}`];
+      if (!annotateRawTx(b.tx.hex).ok) return [false, `#${p.id} annotation failed`];
+    }
+    return [keys.length === 10, `${keys.length} keys, every format parsed and signed`];
+  });
+
+  // 10. Address converter agrees with full key derivation
+  await safe("convert", "Address converter matches key derivation", () => {
+    const k = deriveKey("1d");
+    const by = Object.fromEntries(k.addresses.map((a) => [a.type, a.address]));
+    const fromPub = convertAddress(k.publicKeyCompressed);
+    for (const r of fromPub.results) if (r.address !== by[r.type]) return [false, "pubkey → " + r.type + " differs"];
+    const fromLegacy = convertAddress(by["p2pkh-compressed"]!);
+    for (const t of ["p2wpkh", "p2sh-p2wpkh"] as const) if (fromLegacy.results.find((r) => r.type === t)?.address !== by[t]) return [false, "legacy → " + t + " differs"];
+    const fromSegwit = convertAddress(by["p2wpkh"]!);
+    for (const t of ["p2pkh-compressed", "p2sh-p2wpkh"] as const) if (fromSegwit.results.find((r) => r.type === t)?.address !== by[t]) return [false, "segwit → " + t + " differs"];
+    if (convertAddress(by["p2tr"]!).results.some((r) => r.relation !== "input" && r.address)) return [false, "taproot should not derive others"];
+    if (convertAddress("02" + "00".repeat(32)).ok) return [false, "invalid pubkey accepted"];
+    return [true, "pubkey, legacy, SegWit and Taproot inputs checked"];
+  });
+
+  // 11. Public key form conversion round-trips
+  await safe("pubforms", "Public key converts between compressed, uncompressed and x-only", () => {
+    const k = deriveKey("3039");
+    const a = convertPublicKey(k.publicKeyCompressed), b = convertPublicKey(k.publicKeyUncompressed);
+    if (!a.ok || !b.ok) return [false, a.error ?? b.error ?? ""];
+    if (a.uncompressed !== k.publicKeyUncompressed || b.compressed !== k.publicKeyCompressed || a.xOnly !== k.xOnlyPublicKey) return [false, "forms differ"];
+    if (a.hash160Compressed !== k.hash160Compressed || a.hash160Uncompressed !== k.hash160Uncompressed) return [false, "hash160 differs"];
+    const x = convertPublicKey(k.xOnlyPublicKey);
+    if (!x.ok || x.compressed !== "02" + k.xOnlyPublicKey) return [false, "x-only should lift to even Y"];
+    if (convertPublicKey("02" + "00".repeat(32)).ok) return [false, "invalid point accepted"];
+    return [true, "3 forms + HASH160 match key derivation"];
   });
 
   void bytesToHex;

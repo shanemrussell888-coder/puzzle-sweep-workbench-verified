@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Search, SearchX } from "lucide-react";
 import { useListPuzzles, getListPuzzlesQueryKey } from "@workspace/api-client-react";
 import { PUZZLE_DATA_PROVENANCE } from "@workspace/btc-core";
@@ -24,6 +24,7 @@ export default function Puzzles() {
   const q = useListPuzzles({ query: { enabled: !offline, queryKey: getListPuzzlesQueryKey() } });
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterId>("unsolved");
+  const [, navigate] = useLocation();
   const rows = useMemo(() => (offline ? embeddedRows() : q.data ?? []), [offline, q.data]);
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -56,7 +57,9 @@ export default function Puzzles() {
 
       <Panel bodyClass="p-0">
         {!offline && q.isLoading ? <div className="p-4"><SkeletonRows rows={8} /></div> : !offline && q.isError ? <div className="p-4"><ErrorState message={errMsg(q.error)} onRetry={() => q.refetch()} /></div> : shown.length === 0 ? (
-          <div className="p-4"><EmptyState icon={SearchX} title="Nothing matches">Try a different filter or search term.</EmptyState></div>
+          <div className="p-4">{filter === "critical" && !search.trim() ? (
+            <EmptyState icon={SearchX} title="No puzzle is at critical risk right now">A puzzle becomes critical when someone is spending from its address in the mempool, or when its public key is exposed and the key is small enough to be cracked quickly. The unsolved puzzles with exposed public keys are rated high instead: their keys are too large to crack quickly. See them under Pubkey exposed.</EmptyState>
+          ) : <EmptyState icon={SearchX} title="Nothing matches">Try a different filter or search term.</EmptyState>}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] text-[12.5px]">
@@ -69,7 +72,10 @@ export default function Puzzles() {
               </thead>
               <tbody>
                 {shown.map((p) => (
-                  <tr key={p.number} className="border-t border-border hover:bg-muted/40" data-testid={"row-puzzle-" + p.number}>
+                  <tr key={p.number} className="cursor-pointer border-t border-border hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none" data-testid={"row-puzzle-" + p.number}
+                    tabIndex={0} role="link" aria-label={"Open puzzle #" + p.number}
+                    onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) navigate("/puzzles/" + p.number); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate("/puzzles/" + p.number); } }}>
                     <td className="px-3 py-1.5"><Link href={"/puzzles/" + p.number} className="font-display font-bold text-primary">#{p.number}</Link></td>
                     <td className="px-3 py-1.5 font-mono tnum">{p.bits}</td>
                     <td className="px-3 py-1.5 font-mono">{p.address}</td>
@@ -78,7 +84,7 @@ export default function Puzzles() {
                     <td className="px-3 py-1.5"><Pill tone={riskTone(p.riskLevel)}>{p.riskLevel}</Pill></td>
                     <td className="px-3 py-1.5 text-right font-mono tnum">{btcOf(p.balanceSats)}</td>
                     <td className="px-3 py-1.5 text-muted-foreground">{p.lastActivityAt ? timeAgo(p.lastActivityAt) : "\u2014"}</td>
-                    <td className="px-3 py-1.5">{p.sourcesAgree == null ? <span className="text-muted-foreground">\u2014</span> : <Pill tone={p.sourcesAgree ? "pass" : "fail"}>{p.sourcesAgree ? "agree" : "conflict"}</Pill>}</td>
+                    <td className="px-3 py-1.5">{p.sourcesAgree == null ? <span className="text-muted-foreground">{"\u2014"}</span> : <Pill tone={p.sourcesAgree ? "pass" : "fail"}>{p.sourcesAgree ? "agree" : "conflict"}</Pill>}</td>
                   </tr>
                 ))}
               </tbody>

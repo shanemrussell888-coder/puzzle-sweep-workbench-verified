@@ -21,7 +21,7 @@ export function HexExport({ hex, txid }: { hex: string; txid: string }) {
         <CopyButton value={hex} label="Copy signed hex" testId="button-copy-signed-hex" className="px-3 py-2 text-[11.5px]" />
         <button type="button" onClick={() => downloadText("signed-tx-" + txid.slice(0, 12) + ".txt", hex + "\n")} data-testid="button-download-hex" className="inline-flex items-center gap-1 rounded border border-border bg-background/70 px-3 py-2 font-mono text-[11.5px] uppercase tracking-wide text-muted-foreground hover:text-foreground"><Download className="size-3" />Download .txt</button>
       </div>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-[hsl(214_42%_12%)] p-3 font-mono text-[12px] text-[hsl(40_30%_92%)]" data-testid="text-signed-hex">{hex}</pre>
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-code-bg p-3 font-mono text-[12px] text-code-fg" data-testid="text-signed-hex">{hex}</pre>
     </div>
   );
 }
@@ -84,7 +84,7 @@ export function BroadcastPanel({ hex, txid }: { hex: string; txid: string }) {
             <li><span className="mr-2 font-mono text-primary">02</span>Open MARA Slipstream and paste it for direct, non-public inclusion.</li>
             <li><span className="mr-2 font-mono text-primary">03</span>Paste the txid into a block explorer only after it confirms.</li>
           </ol>
-          <a href="https://slipstream.mara.com/" target="_blank" rel="noreferrer noopener" data-testid="link-slipstream" className="inline-flex items-center gap-2 rounded-md bg-pass px-4 py-2 font-display text-[13.5px] font-semibold text-white">Open MARA Slipstream<ExternalLink className="size-4" /></a>
+          <a href="https://slipstream.mara.com/" target="_blank" rel="noreferrer noopener" data-testid="link-slipstream" className="inline-flex items-center gap-2 rounded-md bg-pass px-4 py-2 font-display text-[13.5px] font-semibold text-on-status">Open MARA Slipstream<ExternalLink className="size-4" /></a>
           <HexExport hex={hex} txid={txid} />
           <button type="button" onClick={() => setTracking(txid)} data-testid="button-track-private" className="text-[12.5px] text-info underline underline-offset-2">I submitted it privately &mdash; track this txid</button>
         </div>
@@ -107,7 +107,7 @@ export function BroadcastPanel({ hex, txid }: { hex: string; txid: string }) {
           </label>
           <button type="button" disabled={!ack || targets.length === 0 || bc.isPending}
             onClick={() => bc.mutate({ data: { hex, targets, acknowledgePublicMempoolRisk: true } }, { onSuccess: (r) => { if (r.anyAccepted) setTracking(r.txid); } })}
-            data-testid="button-broadcast" className="rounded-md bg-fail px-5 py-2.5 font-display text-[14px] font-semibold text-white disabled:opacity-40">
+            data-testid="button-broadcast" className="rounded-md bg-fail px-5 py-2.5 font-display text-[14px] font-semibold text-on-status disabled:opacity-40">
             {bc.isPending ? "Broadcasting" : "Broadcast publicly to " + targets.length + " endpoint" + (targets.length === 1 ? "" : "s")}
           </button>
           {bc.isError && <Banner tone="fail" title="Broadcast request failed">{errMsg(bc.error)}</Banner>}

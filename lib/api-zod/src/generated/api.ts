@@ -240,6 +240,16 @@ export const GetPuzzleResponse = zod.object({
 
 
 /**
+ * @summary Current session's server-verified monitor permissions
+ */
+export const GetMonitorAccessResponse = zod.object({
+  "authenticated": zod.boolean(),
+  "role": zod.enum(['visitor', 'viewer', 'owner']),
+  "canOperate": zod.boolean()
+})
+
+
+/**
  * @summary Dashboard summary of the activity monitor
  */
 export const GetMonitorSummaryResponse = zod.object({
@@ -283,6 +293,12 @@ export const ListAlertsResponseItem = zod.object({
   "message": zod.string(),
   "txid": zod.string().nullish(),
   "acknowledged": zod.boolean(),
+  "notifyStatus": zod.string().optional().describe('Overall external delivery state - skipped, pending, sending, sent, partial (some channels failed), failed, duplicate'),
+  "deliveries": zod.array(zod.object({
+  "channel": zod.enum(['ntfy', 'telegram', 'discord', 'slack', 'webhook', 'email', 'phone']),
+  "status": zod.string().describe('pending, sending, sent, failed, duplicate, skipped'),
+  "sentAt": zod.coerce.date().nullish()
+}).describe('Public delivery status only. Raw provider diagnostics are never exposed in alert history.')).optional().describe('Delivery state for each channel the alert was routed to'),
   "createdAt": zod.coerce.date()
 })
 export const ListAlertsResponse = zod.array(ListAlertsResponseItem)
@@ -295,6 +311,10 @@ export const AcknowledgeAlertParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const AcknowledgeAlertHeader = zod.object({
+  "X-Monitor-Action": zod.enum(['1']).describe('Same-origin CSRF marker, not a substitute for ownership.')
+})
+
 export const AcknowledgeAlertResponse = zod.object({
   "id": zod.int(),
   "puzzleNumber": zod.int(),
@@ -303,8 +323,47 @@ export const AcknowledgeAlertResponse = zod.object({
   "message": zod.string(),
   "txid": zod.string().nullish(),
   "acknowledged": zod.boolean(),
+  "notifyStatus": zod.string().optional().describe('Overall external delivery state - skipped, pending, sending, sent, partial (some channels failed), failed, duplicate'),
+  "deliveries": zod.array(zod.object({
+  "channel": zod.enum(['ntfy', 'telegram', 'discord', 'slack', 'webhook', 'email', 'phone']),
+  "status": zod.string().describe('pending, sending, sent, failed, duplicate, skipped'),
+  "sentAt": zod.coerce.date().nullish()
+}).describe('Public delivery status only. Raw provider diagnostics are never exposed in alert history.')).optional().describe('Delivery state for each channel the alert was routed to'),
   "createdAt": zod.coerce.date()
 })
+
+
+/**
+ * Requires a currently verified monitor owner; never cached. Only authorized
+ * attempts are recorded. Authorization and CSRF denials do not create entries.
+ * Accepted means a scan request was accepted (possibly reusing a running scan),
+ * not that the scan completed. Pending means intent was saved but the outcome
+ * is unknown, for example after a process interruption or audit storage failure.
+ * No request payloads or raw errors are recorded.
+ * @summary Owner-only action history, newest first
+ */
+export const listMonitorHistoryQueryLimitDefault = 50;
+export const listMonitorHistoryQueryLimitMax = 100;
+
+export const listMonitorHistoryQueryBeforeMax = 2147483647;
+
+
+
+export const ListMonitorHistoryQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(1).max(listMonitorHistoryQueryLimitMax).default(listMonitorHistoryQueryLimitDefault),
+  "before": zod.coerce.number().int().min(1).max(listMonitorHistoryQueryBeforeMax).optional().describe('Return entries with an id lower than this cursor')
+})
+
+export const ListMonitorHistoryResponseItem = zod.object({
+  "id": zod.int(),
+  "actorId": zod.string().describe('Verified authentication-provider user id, not an email or display name'),
+  "action": zod.enum(['scan_requested', 'schedule_changed', 'alert_acknowledged']),
+  "outcome": zod.enum(['pending', 'accepted', 'succeeded', 'rejected', 'failed']),
+  "resourceId": zod.int().nullable().describe('Scan run id, settings singleton id, or acknowledged alert id'),
+  "createdAt": zod.coerce.date(),
+  "finishedAt": zod.coerce.date().nullable()
+})
+export const ListMonitorHistoryResponse = zod.array(ListMonitorHistoryResponseItem)
 
 
 /**
@@ -326,6 +385,10 @@ export const ListScanRunsResponse = zod.array(ListScanRunsResponseItem)
 /**
  * @summary Start a scan of all puzzle addresses now (runs in background)
  */
+export const TriggerScanHeader = zod.object({
+  "X-Monitor-Action": zod.enum(['1']).describe('Same-origin CSRF marker, not a substitute for ownership.')
+})
+
 export const TriggerScanResponse = zod.object({
   "id": zod.int(),
   "status": zod.enum(['running', 'completed', 'failed']),
@@ -350,6 +413,10 @@ export const GetMonitorSettingsResponse = zod.object({
 /**
  * @summary Update monitor schedule settings
  */
+export const UpdateMonitorSettingsHeader = zod.object({
+  "X-Monitor-Action": zod.enum(['1']).describe('Same-origin CSRF marker, not a substitute for ownership.')
+})
+
 export const updateMonitorSettingsBodyIntervalMinutesMin = 10;
 export const updateMonitorSettingsBodyIntervalMinutesMax = 1440;
 
@@ -363,6 +430,99 @@ export const UpdateMonitorSettingsBody = zod.object({
 export const UpdateMonitorSettingsResponse = zod.object({
   "enabled": zod.boolean(),
   "intervalMinutes": zod.int()
+})
+
+
+/**
+ * @summary Notification status publicly; destination/contact details only for verified owners
+ */
+export const GetNotificationSettingsResponse = zod.object({
+  "enabled": zod.boolean().describe('Master switch; alerts go to every enabled channel'),
+  "includeWarnings": zod.boolean().describe('Also send warning-level alerts, not only critical ones'),
+  "channels": zod.array(zod.object({
+  "channel": zod.enum(['ntfy', 'telegram', 'discord', 'slack', 'webhook', 'email', 'phone']),
+  "enabled": zod.boolean(),
+  "targetConfigured": zod.boolean(),
+  "targetHint": zod.string().nullish().describe('Masked form of the saved URL, bot token, email API key or Twilio auth token'),
+  "telegramChatId": zod.string().nullish(),
+  "emailTo": zod.string().nullish().describe('Recipient address for the email channel'),
+  "emailFrom": zod.string().nullish().describe('Sender address for the email channel (null uses the provider\'s test sender)'),
+  "twilioAccountSid": zod.string().nullish().describe('Twilio Account SID for the phone channel'),
+  "phoneTo": zod.string().nullish().describe('Number that receives phone alerts (E.164, e.g. +14155550123)'),
+  "phoneFrom": zod.string().nullish().describe('The user\'s Twilio number that alerts are sent from (E.164)'),
+  "phoneMode": zod.union([zod.enum(['sms', 'call']).describe('Phone channel delivery - a text message or a voice call that reads the alert aloud'),zod.null()]).optional(),
+  "lastTestAt": zod.coerce.date().nullish(),
+  "lastTestOk": zod.boolean().nullish(),
+  "lastTestError": zod.string().nullish(),
+  "lastDeliveryAt": zod.coerce.date().nullish(),
+  "lastDeliveryError": zod.string().nullish()
+})).describe('One entry per supported channel, in display order')
+})
+
+
+/**
+ * @summary Update external alert delivery settings
+ */
+export const UpdateNotificationSettingsHeader = zod.object({
+  "X-Monitor-Action": zod.enum(['1']).describe('Same-origin CSRF marker, not a substitute for ownership.')
+})
+
+export const UpdateNotificationSettingsBody = zod.object({
+  "enabled": zod.boolean(),
+  "includeWarnings": zod.boolean(),
+  "channels": zod.array(zod.object({
+  "channel": zod.enum(['ntfy', 'telegram', 'discord', 'slack', 'webhook', 'email', 'phone']),
+  "enabled": zod.boolean(),
+  "target": zod.string().nullish().describe('New URL, Telegram bot token, Resend API key or Twilio auth token. Omit to keep the saved one.'),
+  "clear": zod.boolean().optional().describe('Delete the saved destination for this channel'),
+  "telegramChatId": zod.string().nullish(),
+  "emailTo": zod.string().nullish(),
+  "emailFrom": zod.string().nullish(),
+  "twilioAccountSid": zod.string().nullish(),
+  "phoneTo": zod.string().nullish(),
+  "phoneFrom": zod.string().nullish(),
+  "phoneMode": zod.enum(['sms', 'call']).optional().describe('Phone channel delivery - a text message or a voice call that reads the alert aloud')
+})).optional().describe('Channels to update; channels not listed keep their saved settings')
+})
+
+export const UpdateNotificationSettingsResponse = zod.object({
+  "enabled": zod.boolean().describe('Master switch; alerts go to every enabled channel'),
+  "includeWarnings": zod.boolean().describe('Also send warning-level alerts, not only critical ones'),
+  "channels": zod.array(zod.object({
+  "channel": zod.enum(['ntfy', 'telegram', 'discord', 'slack', 'webhook', 'email', 'phone']),
+  "enabled": zod.boolean(),
+  "targetConfigured": zod.boolean(),
+  "targetHint": zod.string().nullish().describe('Masked form of the saved URL, bot token, email API key or Twilio auth token'),
+  "telegramChatId": zod.string().nullish(),
+  "emailTo": zod.string().nullish().describe('Recipient address for the email channel'),
+  "emailFrom": zod.string().nullish().describe('Sender address for the email channel (null uses the provider\'s test sender)'),
+  "twilioAccountSid": zod.string().nullish().describe('Twilio Account SID for the phone channel'),
+  "phoneTo": zod.string().nullish().describe('Number that receives phone alerts (E.164, e.g. +14155550123)'),
+  "phoneFrom": zod.string().nullish().describe('The user\'s Twilio number that alerts are sent from (E.164)'),
+  "phoneMode": zod.union([zod.enum(['sms', 'call']).describe('Phone channel delivery - a text message or a voice call that reads the alert aloud'),zod.null()]).optional(),
+  "lastTestAt": zod.coerce.date().nullish(),
+  "lastTestOk": zod.boolean().nullish(),
+  "lastTestError": zod.string().nullish(),
+  "lastDeliveryAt": zod.coerce.date().nullish(),
+  "lastDeliveryError": zod.string().nullish()
+})).describe('One entry per supported channel, in display order')
+})
+
+
+/**
+ * @summary Send a test alert through one saved channel
+ */
+export const SendTestNotificationHeader = zod.object({
+  "X-Monitor-Action": zod.enum(['1']).describe('Same-origin CSRF marker, not a substitute for ownership.')
+})
+
+export const SendTestNotificationBody = zod.object({
+  "channel": zod.enum(['ntfy', 'telegram', 'discord', 'slack', 'webhook', 'email', 'phone'])
+})
+
+export const SendTestNotificationResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string()
 })
 
 

@@ -95,7 +95,7 @@ export function TxBreakdownView({ breakdown }: { breakdown: TxBreakdown }) {
           <div className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted-foreground">Raw bytes &mdash; hover or click a segment</div>
           <CategoryLegend />
         </div>
-        <div className="max-h-72 overflow-auto rounded-md border border-border bg-[hsl(214_42%_12%)] p-3 font-mono text-[12.5px] leading-[1.9] break-all" data-testid="hex-strip">
+        <div className="max-h-72 overflow-auto rounded-md border border-border bg-code-bg p-3 font-mono text-[12.5px] leading-[1.9] break-all" data-testid="hex-strip">
           {breakdown.fields.map((f) => (
             <span
               key={f.id}
@@ -105,10 +105,10 @@ export function TxBreakdownView({ breakdown }: { breakdown: TxBreakdown }) {
               data-testid={"hex-seg-" + f.id}
               className="cursor-pointer rounded-[2px] px-[1px] transition-[opacity,box-shadow] duration-150"
               style={{
-                color: active === f.id ? "hsl(40 50% 98%)" : catColor(f.category, 1),
+                color: active === f.id ? "hsl(var(--on-status))" : catColor(f.category, 1),
                 background: active === f.id ? catColor(f.category, 0.95) : catColor(f.category, 0.14),
                 opacity: active && active !== f.id ? 0.45 : 1,
-                filter: active === f.id ? "none" : "brightness(1.55) saturate(1.1)",
+                filter: active === f.id ? "none" : "var(--hex-seg-filter)",
               }}
             >
               {f.hex}

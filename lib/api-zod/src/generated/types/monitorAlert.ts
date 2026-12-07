@@ -10,6 +10,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { AlertDelivery } from './alertDelivery';
 import type { MonitorAlertSeverity } from './monitorAlertSeverity';
 
 export interface MonitorAlert {
@@ -22,5 +23,9 @@ export interface MonitorAlert {
   /** @nullable */
   txid?: string | null;
   acknowledged: boolean;
+  /** Overall external delivery state - skipped, pending, sending, sent, partial (some channels failed), failed, duplicate */
+  notifyStatus?: string;
+  /** Delivery state for each channel the alert was routed to */
+  deliveries?: AlertDelivery[];
   createdAt: Date;
 }

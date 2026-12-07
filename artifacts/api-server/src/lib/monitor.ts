@@ -11,6 +11,7 @@ import { PUZZLES, assessFrontRunRisk, hash160, hexToBytes, base58checkEncode, co
 import { logger } from "./logger";
 import { bciMultiAddr, esploraAddress, esploraFindPubkey, esploraLatestTx, type AddressSummary } from "./sources";
 import { mapLimit, sleep, errMsg } from "./http";
+import { dispatchPending, insertEvents, recoverInterrupted } from "./notify";
 
 export const DEFAULT_INTERVAL_MINUTES = 30;
 let running: Promise<void> | null = null;
@@ -218,9 +219,11 @@ async function scanOnce(runId: number) {
     await db.insert(puzzleStateTable).values(row).onConflictDoUpdate({ target: puzzleStateTable.number, set: row });
   }
   if (events.length) {
-    await db.insert(puzzleEventsTable).values(events);
+    await insertEvents(events);
     alerts = events.length;
   }
+  // Also retries earlier failed deliveries.
+  void dispatchPending();
   await db
     .update(scanRunsTable)
     .set({ status: "completed", finishedAt: new Date(), addressesChecked: checked, alertsRaised: alerts, sourcesUsed: [...sourcesUsed] })
@@ -268,6 +271,8 @@ export async function startMonitor() {
   // Any run left "running" by a previous process is stale.
   await db.update(scanRunsTable).set({ status: "failed", finishedAt: new Date(), error: "Server restarted during scan" }).where(eq(scanRunsTable.status, "running"));
   await seedPuzzleState();
+  await recoverInterrupted();
+  void dispatchPending();
   const s = await getSettings();
   const [last] = await db.select().from(scanRunsTable).where(eq(scanRunsTable.status, "completed")).orderBy(desc(scanRunsTable.startedAt)).limit(1);
   const since = last ? Date.now() - last.startedAt.getTime() : Infinity;

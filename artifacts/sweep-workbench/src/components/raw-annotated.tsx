@@ -2,11 +2,12 @@ import { Fragment, useMemo, useState } from "react";
 import { annotateRawTx, type AnnotCategory, type AnnotSegment } from "@workspace/btc-core";
 import { cn } from "@/lib/utils";
 import { Banner, CheckList, CopyButton } from "@/components/kit";
+import { SignatureMap } from "@/components/signature-map";
 
 /** Colours for each kind of byte. Shown on a dark background, so lightness is high. */
 const CAT: Record<AnnotCategory, { color: string; label: string }> = {
   version: { color: "262 80% 78%", label: "Version" },
-  "segwit-flag": { color: "322 80% 74%", label: "SegWit marker/flag" },
+  "segwit-flag": { color: "280 45% 80%", label: "SegWit marker/flag" },
   count: { color: "216 20% 72%", label: "Count / length" },
   outpoint: { color: "204 90% 70%", label: "Coin being spent" },
   sequence: { color: "36 95% 64%", label: "Sequence" },
@@ -15,8 +16,8 @@ const CAT: Record<AnnotCategory, { color: string; label: string }> = {
   opcode: { color: "168 70% 60%", label: "Script opcode" },
   push: { color: "168 30% 62%", label: "Push length" },
   der: { color: "48 30% 70%", label: "DER tag / length" },
-  "sig-r": { color: "50 100% 62%", label: "Signature r" },
-  "sig-s": { color: "88 75% 60%", label: "Signature s" },
+  "sig-r": { color: "45 100% 58%", label: "Signature r" },
+  "sig-s": { color: "318 95% 72%", label: "Signature s" },
   sighash: { color: "0 90% 70%", label: "Sighash type" },
   pubkey: { color: "190 85% 64%", label: "Public key" },
   hash: { color: "140 65% 62%", label: "Hash / program" },
@@ -61,6 +62,15 @@ export function RawAnnotated({ hex }: { hex: string }) {
       </p>
       <CheckList checks={core} compact testId="list-annotate-core" />
 
+      <details open className="rounded-md border-2 border-border bg-background/50 p-3" data-testid="details-sigmap">
+        <summary className="cursor-pointer font-display text-[15px] font-bold">Where r and s are in each signature</summary>
+        <p className="mt-1.5 mb-3 text-[12.5px] text-foreground/80">
+          A signature is two numbers, <b className="text-amber-700 dark:text-amber-300">r</b> and <b className="text-fuchsia-700 dark:text-fuchsia-300">s</b>. Below, each signed input's {""}
+          scriptSig (legacy) or witness (SegWit and Taproot) is drawn to scale, with r and s marked and their exact byte positions listed.
+        </p>
+        <SignatureMap segments={a.segments} color={col} />
+      </details>
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-md border-2 border-border p-0.5">
           {(["labelled", "table"] as const).map((v) => (
@@ -96,7 +106,7 @@ export function RawAnnotated({ hex }: { hex: string }) {
                       <button key={i} type="button" onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)} data-testid={"annot-seg-" + i}
                         className={cn("flex min-w-0 max-w-full flex-col rounded-[3px] border px-1 py-0.5 text-left transition-colors", active === i ? "bg-white/15" : "bg-white/[0.03] hover:bg-white/10")}
                         style={{ borderColor: col(s.category, active === i ? 1 : 0.45) }}>
-                        <span className="font-mono text-[9.5px] font-bold uppercase tracking-wider" style={{ color: col(s.category) }}>{s.tag}</span>
+                        <span className={cn("font-mono font-bold uppercase tracking-wider", s.category === "sig-r" || s.category === "sig-s" ? "text-[11.5px]" : "text-[9.5px]")} style={{ color: col(s.category) }}>{s.category === "sig-r" || s.category === "sig-s" ? `${s.tag} value · ${s.length} bytes` : s.tag}</span>
                         <span className="break-all font-mono text-[12.5px] leading-snug" style={{ color: col(s.category) }}>{s.hex}</span>
                       </button>
                     ))}

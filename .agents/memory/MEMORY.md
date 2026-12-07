@@ -1,2 +1,10 @@
 - [Security model](security-model.md) — keys never leave browser; private pool submission default; 3+ source cross-check
 - [Data source quirks](data-sources.md) — mempool.space flaky from server; body-read timeouts; BlockCypher low quota
+- [Vite route size budgets](vite-route-size-budgets.md) — exclude the initial entry from lazy-route totals; it has a separate budget
+- [Static-preview route checks](static-preview-route-checks.md) — use embedded-data mode when browser-testing pages without their API service
+- [Monitor publishing](monitor-publishing.md) — preserve an always-running process for unattended scheduled scans
+- [Feature discoverability](feature-discoverability.md) — unavailable offline sections and narrow-screen navigation must not look deleted
+- [Repository preservation](repository-preservation.md) — compare against the current original repository, not the older imported checkout
+- [Authentication fixtures](auth-testing.md) — pair denial tests with SDK-verified positive sessions; token-format drift can produce misleading passes
+- [DOM regression tests](dom-regression-tests.md) — initialize browser globals before importing React DOM; Radix needs more than HTMLElement
+- [Offline readiness](offline-readiness.md) — tool availability, offline preference and physical isolation are separate; same-tab preparation avoids broad persistent caching

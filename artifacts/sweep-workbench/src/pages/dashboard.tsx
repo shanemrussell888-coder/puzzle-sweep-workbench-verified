@@ -11,19 +11,24 @@ import { embeddedRows } from "@/lib/puzzle-rows";
 import { timeAgo } from "@/lib/safe";
 import { Dot, EmptyState, ErrorState, OfflineNotice, PageHeader, Panel, Pill, SkeletonRows, Stat, errMsg, riskTone } from "@/components/kit";
 import { cn } from "@/lib/utils";
+import { useMonitorAccess, MonitorAccessNotice, monitorWriteRequest } from "@/hooks/use-monitor-access";
+import { toast } from "@/hooks/use-toast";
 
 const ALERT_PARAMS = { unacknowledgedOnly: true, limit: 8 };
 
 export default function Dashboard() {
-  const { offline, heldKey } = useWorkbench();
+  const { offline, setOffline, heldKey } = useWorkbench();
   const qc = useQueryClient();
+  const access = useMonitorAccess();
   const summary = useGetMonitorSummary({ query: { enabled: !offline, queryKey: getGetMonitorSummaryQueryKey(), refetchInterval: 30000 } });
   const alerts = useListAlerts(ALERT_PARAMS, { query: { enabled: !offline, queryKey: getListAlertsQueryKey(ALERT_PARAMS), refetchInterval: 30000 } });
   const sources = useGetChainSources({ query: { enabled: !offline, queryKey: getGetChainSourcesQueryKey(), refetchInterval: 60000 } });
   const fees = useGetFeeEstimates({ query: { enabled: !offline, queryKey: getGetFeeEstimatesQueryKey(), refetchInterval: 60000 } });
   const puzzles = useListPuzzles({ query: { enabled: !offline, queryKey: getListPuzzlesQueryKey() } });
   const ack = useAcknowledgeAlert({
+    request: monitorWriteRequest,
     mutation: {
+      onError: (e) => { void access.refetch(); toast({ title: "Could not acknowledge alert", description: errMsg(e), variant: "destructive" }); },
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: getListAlertsQueryKey(ALERT_PARAMS) });
         qc.invalidateQueries({ queryKey: getGetMonitorSummaryQueryKey() });
@@ -40,6 +45,7 @@ export default function Dashboard() {
       <PageHeader kicker="Command" title="Sweep control">
         One place to read the chain, watch the puzzles, and move a found key to safety without leaking it.
       </PageHeader>
+      <MonitorAccessNotice access={access} />
 
       <div className="grid gap-3 md:grid-cols-3">
         {[
@@ -59,7 +65,21 @@ export default function Dashboard() {
       </div>
 
       {offline ? (
-        <div className="mt-5"><OfflineNotice what="Live monitoring, chain health and fee data" /></div>
+        <div className="mt-5 space-y-4">
+          <OfflineNotice what="Live monitoring, chain health and fee data" onGoOnline={() => setOffline(false)} />
+          <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+            {[
+              { kicker: "Monitor", title: "Puzzle watch", id: "panel-summary" },
+              { kicker: "Chain", title: "Source health", id: "panel-sources" },
+              { kicker: "Alerts", title: "Unacknowledged", id: "panel-alerts" },
+              { kicker: "Fees", title: "Consensus fee rates", id: "panel-fees" },
+            ].map((panel) => (
+              <Panel key={panel.id} kicker={panel.kicker} title={panel.title} testId={panel.id}>
+                <p className="text-[12.5px] text-muted-foreground">Still available in online mode. Live data is disabled while offline; no API requests are being made.</p>
+              </Panel>
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="mt-5 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
           <Panel kicker="Monitor" title="Puzzle watch" right={<Link href="/monitor" className="font-mono text-[11px] uppercase tracking-wider text-primary" data-testid="link-monitor">Open</Link>} testId="panel-summary">
@@ -108,7 +128,7 @@ export default function Dashboard() {
                       <div>{a.message}</div>
                       <div className="text-[11px] text-muted-foreground">{timeAgo(a.createdAt)}</div>
                     </div>
-                    <button type="button" disabled={ack.isPending} onClick={() => ack.mutate({ id: a.id })} data-testid={"button-ack-" + a.id} className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-1 font-mono text-[10.5px] uppercase disabled:opacity-50"><Check className="size-3" />Ack</button>
+                    <button type="button" disabled={!access.canOperate || ack.isPending} onClick={() => { if (access.canOperate) ack.mutate({ id: a.id }); }} data-testid={"button-ack-" + a.id} className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-1 font-mono text-[10.5px] uppercase disabled:opacity-50"><Check className="size-3" />Ack</button>
                   </li>
                 ))}
               </ul>
@@ -129,7 +149,7 @@ export default function Dashboard() {
                 </div>
                 <div className="mt-2 text-[11.5px] text-muted-foreground">
                   {fees.data.mempoolTxCount != null && <>Mempool {fees.data.mempoolTxCount.toLocaleString()} txs &middot; </>}
-                  {fees.data.nextBlockMedianFee != null && <>next block median {fees.data.nextBlockMedianFee} sat/vB</>}
+                  {fees.data.nextBlockMedianFee != null && <>next block median {Number(fees.data.nextBlockMedianFee).toFixed(2)} sat/vB</>}
                 </div>
               </div>
             ) : null}
@@ -143,13 +163,13 @@ export default function Dashboard() {
         ) : (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {easiest.map((p) => (
-              <Link key={p.number} href={"/puzzles/" + p.number} data-testid={"card-puzzle-" + p.number} className="flex items-center gap-3 rounded-md border border-border bg-background/60 px-3 py-2 hover:border-foreground/30">
-                <div className="font-display text-2xl font-bold tnum">#{p.number}</div>
+              <Link key={p.number} href={"/puzzles/" + p.number} data-testid={"card-puzzle-" + p.number} className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-background/60 px-3 py-2 hover:border-foreground/30 sm:gap-3">
+                <div className="shrink-0 font-display text-xl font-bold tnum sm:text-2xl">#{p.number}</div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-mono text-[11.5px]">{p.address}</div>
                   <div className="text-[11.5px] text-muted-foreground">{p.bits} bits &middot; {p.rewardBtc} BTC</div>
                 </div>
-                <Pill tone={riskTone(p.riskLevel)}>{p.riskLevel}</Pill>
+                <span className="shrink-0"><Pill tone={riskTone(p.riskLevel)}>{p.riskLevel}</Pill></span>
               </Link>
             ))}
           </div>

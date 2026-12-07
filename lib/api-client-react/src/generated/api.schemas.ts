@@ -16,6 +16,7 @@ export interface HealthStatus {
 
 export interface ErrorResponse {
   error: string;
+  code?: string;
 }
 
 export interface SourceStatus {
@@ -322,6 +323,30 @@ export const MonitorAlertSeverity = {
   critical: 'critical',
 } as const;
 
+export type NotificationChannel = typeof NotificationChannel[keyof typeof NotificationChannel];
+
+
+export const NotificationChannel = {
+  ntfy: 'ntfy',
+  telegram: 'telegram',
+  discord: 'discord',
+  slack: 'slack',
+  webhook: 'webhook',
+  email: 'email',
+  phone: 'phone',
+} as const;
+
+/**
+ * Public delivery status only. Raw provider diagnostics are never exposed in alert history.
+ */
+export interface AlertDelivery {
+  channel: NotificationChannel;
+  /** pending, sending, sent, failed, duplicate, skipped */
+  status: string;
+  /** @nullable */
+  sentAt?: string | null;
+}
+
 export interface MonitorAlert {
   id: number;
   puzzleNumber: number;
@@ -332,7 +357,47 @@ export interface MonitorAlert {
   /** @nullable */
   txid?: string | null;
   acknowledged: boolean;
+  /** Overall external delivery state - skipped, pending, sending, sent, partial (some channels failed), failed, duplicate */
+  notifyStatus?: string;
+  /** Delivery state for each channel the alert was routed to */
+  deliveries?: AlertDelivery[];
   createdAt: string;
+}
+
+export type MonitorOwnerActionAction = typeof MonitorOwnerActionAction[keyof typeof MonitorOwnerActionAction];
+
+
+export const MonitorOwnerActionAction = {
+  scan_requested: 'scan_requested',
+  schedule_changed: 'schedule_changed',
+  alert_acknowledged: 'alert_acknowledged',
+} as const;
+
+export type MonitorOwnerActionOutcome = typeof MonitorOwnerActionOutcome[keyof typeof MonitorOwnerActionOutcome];
+
+
+export const MonitorOwnerActionOutcome = {
+  pending: 'pending',
+  accepted: 'accepted',
+  succeeded: 'succeeded',
+  rejected: 'rejected',
+  failed: 'failed',
+} as const;
+
+export interface MonitorOwnerAction {
+  id: number;
+  /** Verified authentication-provider user id, not an email or display name */
+  actorId: string;
+  action: MonitorOwnerActionAction;
+  outcome: MonitorOwnerActionOutcome;
+  /**
+     * Scan run id, settings singleton id, or acknowledged alert id
+     * @nullable
+     */
+  resourceId: number | null;
+  createdAt: string;
+  /** @nullable */
+  finishedAt: string | null;
 }
 
 export type ScanRunStatus = typeof ScanRunStatus[keyof typeof ScanRunStatus];
@@ -391,8 +456,164 @@ export interface MonitorSettingsInput {
   intervalMinutes: number;
 }
 
+/**
+ * Phone channel delivery - a text message or a voice call that reads the alert aloud
+ */
+export type PhoneMode = typeof PhoneMode[keyof typeof PhoneMode];
+
+
+export const PhoneMode = {
+  sms: 'sms',
+  call: 'call',
+} as const;
+
+export interface NotificationChannelSettings {
+  channel: NotificationChannel;
+  enabled: boolean;
+  targetConfigured: boolean;
+  /**
+     * Masked form of the saved URL, bot token, email API key or Twilio auth token
+     * @nullable
+     */
+  targetHint?: string | null;
+  /** @nullable */
+  telegramChatId?: string | null;
+  /**
+     * Recipient address for the email channel
+     * @nullable
+     */
+  emailTo?: string | null;
+  /**
+     * Sender address for the email channel (null uses the provider's test sender)
+     * @nullable
+     */
+  emailFrom?: string | null;
+  /**
+     * Twilio Account SID for the phone channel
+     * @nullable
+     */
+  twilioAccountSid?: string | null;
+  /**
+     * Number that receives phone alerts (E.164, e.g. +14155550123)
+     * @nullable
+     */
+  phoneTo?: string | null;
+  /**
+     * The user's Twilio number that alerts are sent from (E.164)
+     * @nullable
+     */
+  phoneFrom?: string | null;
+  phoneMode?: PhoneMode | null;
+  /** @nullable */
+  lastTestAt?: string | null;
+  /** @nullable */
+  lastTestOk?: boolean | null;
+  /** @nullable */
+  lastTestError?: string | null;
+  /** @nullable */
+  lastDeliveryAt?: string | null;
+  /** @nullable */
+  lastDeliveryError?: string | null;
+}
+
+export interface NotificationSettings {
+  /** Master switch; alerts go to every enabled channel */
+  enabled: boolean;
+  /** Also send warning-level alerts, not only critical ones */
+  includeWarnings: boolean;
+  /** One entry per supported channel, in display order */
+  channels: NotificationChannelSettings[];
+}
+
+export interface NotificationChannelInput {
+  channel: NotificationChannel;
+  enabled: boolean;
+  /**
+     * New URL, Telegram bot token, Resend API key or Twilio auth token. Omit to keep the saved one.
+     * @nullable
+     */
+  target?: string | null;
+  /** Delete the saved destination for this channel */
+  clear?: boolean;
+  /** @nullable */
+  telegramChatId?: string | null;
+  /** @nullable */
+  emailTo?: string | null;
+  /** @nullable */
+  emailFrom?: string | null;
+  /** @nullable */
+  twilioAccountSid?: string | null;
+  /** @nullable */
+  phoneTo?: string | null;
+  /** @nullable */
+  phoneFrom?: string | null;
+  phoneMode?: PhoneMode;
+}
+
+export interface NotificationSettingsInput {
+  enabled: boolean;
+  includeWarnings: boolean;
+  /** Channels to update; channels not listed keep their saved settings */
+  channels?: NotificationChannelInput[];
+}
+
+export interface NotificationTestInput {
+  channel: NotificationChannel;
+}
+
+export interface NotificationTestResult {
+  ok: boolean;
+  message: string;
+}
+
+/**
+ * Forbidden. Requires authenticated monitor ownership and a trusted request.
+ */
+export type MonitorForbiddenResponse = ErrorResponse;
+
+/**
+ * Permissions could not be verified; no action was taken.
+ */
+export type MonitorAuthUnavailableResponse = ErrorResponse;
+
+export type MonitorActionParameter = typeof MonitorActionParameter[keyof typeof MonitorActionParameter];
+
+
+export const MonitorActionParameter = {
+  NUMBER_1: '1',
+} as const;
+
+export type GetMonitorAccess200Role = typeof GetMonitorAccess200Role[keyof typeof GetMonitorAccess200Role];
+
+
+export const GetMonitorAccess200Role = {
+  visitor: 'visitor',
+  viewer: 'viewer',
+  owner: 'owner',
+} as const;
+
+export type GetMonitorAccess200 = {
+  authenticated: boolean;
+  role: GetMonitorAccess200Role;
+  canOperate: boolean;
+};
+
 export type ListAlertsParams = {
 limit?: number;
 unacknowledgedOnly?: boolean;
+};
+
+export type ListMonitorHistoryParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * Return entries with an id lower than this cursor
+ * @minimum 1
+ * @maximum 2147483647
+ */
+before?: number;
 };
 

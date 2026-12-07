@@ -174,6 +174,7 @@ export const SECURITY_GUIDE_SECTIONS: ContentSection[] = [
     body: [
       "For the highest safety, never type a valuable private key on a computer connected to the internet.",
       "- On an online computer: open the puzzle's page, look up the coins (UTXOs) and fetch the previous transactions. Note the TXIDs, output indexes, amounts and raw hex.",
+      "- Before entering any key on the signing computer: connect, select Online mode and use Download tools for this tab. Wait for Tools loaded, then select Offline mode and physically disconnect. Keep that same tab open; reloads and new tabs require preparation again. This download does not prove an air gap.",
       "- On an offline computer (Offline mode, network disabled): enter the key, enter the coins manually, paste the previous-transaction hex so amounts are hash-verified, then build and sign.",
       "- Copy only the signed hex back to the online computer (QR code, USB stick) and submit it privately.",
     ],
