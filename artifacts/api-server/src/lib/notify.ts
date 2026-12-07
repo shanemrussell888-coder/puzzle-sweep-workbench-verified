@@ -24,6 +24,8 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "
 import { logger } from "./logger";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { connect as tlsConnect, type ConnectionOptions, type TLSSocket } from "node:tls";
+import { Agent, type buildConnector } from "undici";
 import { errMsg } from "./http";
 
 export const CHANNELS = ["ntfy", "telegram", "discord", "slack", "webhook", "email", "phone"] as const;
@@ -271,28 +273,86 @@ export function nextRetryDelayMs(retryAfterMs: number | null, attemptsSoFar: num
 }
 
 function isPrivateAddress(ip: string): boolean {
-  let v4 = ip.toLowerCase().startsWith("::ffff:") ? ip.slice(7) : ip;
-  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(v4);
-  if (hex) {
-    const n = (parseInt(hex[1]!, 16) << 16) | parseInt(hex[2]!, 16);
-    v4 = [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+  const normalized = ip.toLowerCase();
+  if (normalized.startsWith("::ffff:")) return isPrivateAddress(normalized.slice(7));
+  if (isIP(normalized) === 4) {
+    const [a, b, c] = normalized.split(".").map(Number) as [number, number, number, number];
+    return (
+      a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && ((b === 0 && (c === 0 || c === 2)) || b === 168 || (b === 88 && c === 99))) ||
+      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+      (a === 203 && b === 0 && c === 113)
+    );
   }
-  if (isIP(v4) === 4) {
-    const [a, b] = v4.split(".").map(Number) as [number, number];
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
-  }
-  const l = ip.toLowerCase();
-  return l === "::" || l === "::1" || l.startsWith("fc") || l.startsWith("fd") || l.startsWith("fe8") || l.startsWith("fe9") || l.startsWith("fea") || l.startsWith("feb") || l.startsWith("ff");
+  if (isIP(normalized) !== 6) return true;
+  // IPv6 global-unicast addresses are in 2000::/3. Reject special-use,
+  // documentation, unique-local, link-local, multicast and IPv4-compatible forms.
+  if (!normalized.startsWith("2") && !normalized.startsWith("3")) return true;
+  return normalized.startsWith("2001:db8:") || normalized.startsWith("2002:");
 }
 
-/** Reject destinations that resolve to loopback, private or link-local networks (SSRF guard). */
-export async function assertPublicHost(url: string): Promise<void> {
-  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local")) throw new NotSentError("Destination must be a public internet address.");
-  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => {
-    throw new NotSentError(`Could not resolve ${host}.`);
-  });
+export type PinnedDestination = { hostname: string; address: string; family: 4 | 6; port: number };
+
+/** Resolve once, reject unsafe answers, then pin the socket to a checked public IP. */
+export async function resolvePublicHost(url: string, resolve: typeof lookup = lookup): Promise<PinnedDestination> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new NotSentError("Destination must be a valid HTTPS URL.");
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new NotSentError("Destination must be a public HTTPS address.");
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".internal") || hostname.endsWith(".local")) {
+    throw new NotSentError("Destination must be a public internet address.");
+  }
+  const addrs = isIP(hostname)
+    ? [{ address: hostname, family: isIP(hostname) as 4 | 6 }]
+    : await resolve(hostname, { all: true, verbatim: true }).catch(() => {
+      throw new NotSentError("Could not resolve destination host.");
+    });
   if (!addrs.length || addrs.some((a) => isPrivateAddress(a.address))) throw new NotSentError("Destination must be a public internet address.");
+  const selected = addrs[0]!;
+  return { hostname, address: selected.address, family: selected.family as 4 | 6, port: Number(parsed.port || 443) };
+}
+
+/** Validate a notification URL without sending to it; delivery resolves and pins it again. */
+export async function assertPublicHost(url: string): Promise<void> {
+  await resolvePublicHost(url);
+}
+
+export function pinnedTlsOptions(destination: PinnedDestination): ConnectionOptions {
+  return {
+    host: destination.address,
+    port: destination.port,
+    servername: isIP(destination.hostname) ? undefined : destination.hostname,
+    rejectUnauthorized: true,
+    ALPNProtocols: ["http/1.1"],
+  };
+}
+
+/** The URL host remains the TLS identity; only the TCP destination is pinned to the checked IP. */
+export function createPinnedConnector(destination: PinnedDestination): buildConnector.connector {
+  return (options, callback) => {
+    const requestedHost = options.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    const port = Number(options.port || 443);
+    if (options.protocol !== "https:" || requestedHost !== destination.hostname || port !== destination.port) {
+      callback(new Error("Pinned notification destination did not match the request URL."), null);
+      return;
+    }
+    let socket: TLSSocket;
+    try {
+      socket = tlsConnect(pinnedTlsOptions(destination));
+    } catch (error) {
+      callback(error instanceof Error ? error : new Error(String(error)), null);
+      return;
+    }
+    socket.once("secureConnect", () => callback(null, socket));
+    socket.once("error", (error) => callback(error, null));
+  };
 }
 
 /**
@@ -301,13 +361,15 @@ export async function assertPublicHost(url: string): Promise<void> {
  * errors, timeouts, resets) is "maybe delivered" and must not be retried.
  */
 async function post(url: string, init: RequestInit): Promise<void> {
-  await assertPublicHost(url);
+  const destination = await resolvePublicHost(url);
+  const agent = new Agent({ connections: 1, connectTimeout: 10_000, connect: createPinnedConnector(destination) });
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15_000);
   try {
     let r: Response;
     try {
-      r = await fetch(url, { ...init, redirect: "manual", signal: ctrl.signal, headers: { "User-Agent": "PuzzleSweepWorkbench/1.0", ...(init.headers ?? {}) } });
+      const headers = { ...(init.headers as Record<string, string>), "User-Agent": "PuzzleSweepWorkbench/1.0" };
+      r = await fetch(url, { ...init, redirect: "manual", signal: ctrl.signal, headers, dispatcher: agent } as RequestInit & { dispatcher: Agent });
     } catch (e) {
       throw new Error(ctrl.signal.aborted ? "Timed out after 15s (may have been delivered)" : `Network error (may have been delivered): ${errMsg(e)}`);
     }
@@ -332,6 +394,7 @@ async function post(url: string, init: RequestInit): Promise<void> {
     throw r.status === 429 ? new RefusedError(msg, parseRetryAfter(r.headers.get("retry-after"))) : new Error(msg);
   } finally {
     clearTimeout(t);
+    await agent.close().catch(() => {});
   }
 }
 

@@ -37,10 +37,17 @@ import {
   txStatus,
 } from "../lib/sources";
 import { timed, errMsg } from "../lib/http";
+import { createRequestRateLimiter } from "../middlewares/request-rate-limit";
 
 const router: IRouter = Router();
 const ALL: SourceId[] = ["mempool", "blockstream", "blockchain_info", "blockcypher"];
 const TXID = /^[0-9a-f]{64}$/;
+const sourcesLimit = createRequestRateLimiter({ name: "chain sources", limit: 30, windowMs: 60_000 });
+const addressLimit = createRequestRateLimiter({ name: "address lookups", limit: 20, windowMs: 60_000 });
+const rawTransactionLimit = createRequestRateLimiter({ name: "raw transaction lookups", limit: 30, windowMs: 60_000 });
+const feeLimit = createRequestRateLimiter({ name: "fee estimates", limit: 30, windowMs: 60_000 });
+const broadcastLimit = createRequestRateLimiter({ name: "transaction broadcasts", limit: 3, windowMs: 15 * 60_000 });
+const transactionStatusLimit = createRequestRateLimiter({ name: "transaction status lookups", limit: 20, windowMs: 60_000 });
 
 async function heights() {
   const rows = await Promise.all(
@@ -56,11 +63,11 @@ async function heights() {
   return { sources: rows, consensusHeight, heightsAgree, checkedAt: new Date() };
 }
 
-router.get("/chain/sources", async (_req, res) => {
+router.get("/chain/sources", sourcesLimit, async (_req, res) => {
   res.json(GetChainSourcesResponse.parse(await heights()));
 });
 
-router.get("/chain/address/:address", async (req, res) => {
+router.get("/chain/address/:address", addressLimit, async (req, res) => {
   const { address } = GetAddressDataParams.parse(req.params);
   const v = validateAddress(address);
   if (!v.valid || !v.scriptPubKeyHex) {
@@ -179,7 +186,7 @@ router.get("/chain/address/:address", async (req, res) => {
   );
 });
 
-router.get("/chain/tx/:txid/hex", async (req, res) => {
+router.get("/chain/tx/:txid/hex", rawTransactionLimit, async (req, res) => {
   const { txid: raw } = GetRawTransactionParams.parse(req.params);
   const txid = raw.trim().toLowerCase();
   if (!TXID.test(txid)) {
@@ -215,7 +222,7 @@ router.get("/chain/tx/:txid/hex", async (req, res) => {
   );
 });
 
-router.get("/chain/fees", async (_req, res) => {
+router.get("/chain/fees", feeLimit, async (_req, res) => {
   const [rows, stats] = await Promise.all([
     Promise.all(
       ALL.map(async (s) => {
@@ -261,7 +268,7 @@ router.get("/chain/fees", async (_req, res) => {
   );
 });
 
-router.post("/chain/broadcast", async (req, res) => {
+router.post("/chain/broadcast", broadcastLimit, async (req, res) => {
   const parsed = BroadcastTransactionBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid request body" });
@@ -300,7 +307,7 @@ router.post("/chain/broadcast", async (req, res) => {
   res.json(BroadcastTransactionResponse.parse({ txid, results, anyAccepted: results.some((r) => r.ok) }));
 });
 
-router.get("/chain/tx/:txid/status", async (req, res) => {
+router.get("/chain/tx/:txid/status", transactionStatusLimit, async (req, res) => {
   const { txid: raw } = GetTransactionStatusParams.parse(req.params);
   const txid = raw.trim().toLowerCase();
   if (!TXID.test(txid)) {

@@ -21,7 +21,7 @@ import {
   type PuzzleEvent,
 } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
-import { dispatchPending, getNotificationRow, migrateLegacyEvents, recoverInterrupted, summarizeDeliveries, type Channel } from "./notify";
+import { dispatchPending, getNotificationRow, migrateLegacyEvents, pinnedTlsOptions, recoverInterrupted, resolvePublicHost, summarizeDeliveries, type Channel } from "./notify";
 
 // Literal public IPs keep the SSRF guard happy without any DNS lookup.
 const TARGETS: Partial<Record<Channel, string>> = {
@@ -72,6 +72,40 @@ async function addEvent(over: Partial<typeof puzzleEventsTable.$inferInsert> = {
 const makeRetriesDue = () => db.update(eventDeliveriesTable).set({ retryAt: null }).where(eq(eventDeliveriesTable.status, "failed"));
 
 const pendingOn = (...channels: Channel[]) => Object.fromEntries(channels.map((c) => [c, {}])) as Partial<Record<Channel, Partial<EventDelivery>>>;
+
+describe("notification destination DNS pinning", () => {
+  it("keeps the checked public IP even if a later DNS lookup would return a private address", async () => {
+    let lookups = 0;
+    const resolver = vi.fn(async () => {
+      lookups++;
+      return [{ address: lookups === 1 ? "93.184.216.34" : "127.0.0.1", family: 4 }];
+    }) as unknown as typeof import("node:dns/promises").lookup;
+    const destination = await resolvePublicHost("https://changing.example/hook", resolver);
+    expect(lookups).toBe(1);
+    expect(pinnedTlsOptions(destination)).toMatchObject({
+      host: "93.184.216.34",
+      port: 443,
+      servername: "changing.example",
+      rejectUnauthorized: true,
+    });
+  });
+
+  it.each(["127.0.0.1", "10.0.0.8", "169.254.1.2", "192.168.1.1", "::1", "fd00::1"])(
+    "rejects private or local destination %s",
+    async (address) => {
+      const resolver = vi.fn(async () => [{ address, family: address.includes(":") ? 6 : 4 }]) as unknown as typeof import("node:dns/promises").lookup;
+      await expect(resolvePublicHost("https://notify.example/hook", resolver)).rejects.toThrow("public internet address");
+    },
+  );
+
+  it("rejects a hostname when any DNS answer points to a private network", async () => {
+    const resolver = vi.fn(async () => [
+      { address: "93.184.216.34", family: 4 },
+      { address: "169.254.1.10", family: 4 },
+    ]) as unknown as typeof import("node:dns/promises").lookup;
+    await expect(resolvePublicHost("https://mixed.example/hook", resolver)).rejects.toThrow("public internet address");
+  });
+});
 
 async function getEvent(id: number): Promise<PuzzleEvent> {
   const [row] = await db.select().from(puzzleEventsTable).where(eq(puzzleEventsTable.id, id));

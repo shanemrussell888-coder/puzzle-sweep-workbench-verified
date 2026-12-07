@@ -47,6 +47,7 @@ async function buildAll() {
       "isolated-vm",
       "lightningcss",
       "pg-native",
+      "undici",
       "oracledb",
       "mongodb-client-encryption",
       "nodemailer",
