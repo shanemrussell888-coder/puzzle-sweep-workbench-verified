@@ -118,6 +118,10 @@ function decodeAny(input: string, checks: CheckResult[], errors: string[]): Deco
   }
   checks.push({ id: "checksum", label: "Base58Check checksum", status: "pass", detail: "Double-SHA256 checksum verified" });
   const p = res.payload;
+  if ((p[0] === 0x80 || p[0] === 0xef) && (p.length === 33 || p.length === 34)) {
+    errors.push("This is a private key (WIF), not an address. Never paste a private key into an address field.");
+    return null;
+  }
   if (p.length !== 21) {
     errors.push(`Decoded payload must be 21 bytes (version + 20-byte hash); got ${p.length}`);
     return null;
@@ -142,10 +146,6 @@ function decodeAny(input: string, checks: CheckResult[], errors: string[]): Deco
   if (ver === 0x05) return p2sh("mainnet");
   if (ver === 0x6f) return p2pkh("testnet");
   if (ver === 0xc4) return p2sh("testnet");
-  if (ver === 0x80 || ver === 0xef) {
-    errors.push("This is a private key (WIF), not an address. Never paste a private key into an address field.");
-    return null;
-  }
   errors.push(`Unknown Base58 version byte 0x${ver!.toString(16).padStart(2, "0")}`);
   return null;
 }

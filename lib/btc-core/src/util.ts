@@ -53,7 +53,7 @@ export function reverseHex(hex: string): string {
 
 export const sha256d = (b: Uint8Array): Uint8Array => sha256(sha256(b));
 export const hash160 = (b: Uint8Array): Uint8Array => ripemd160(sha256(b));
-export { sha256 };
+export { sha256, ripemd160 };
 
 export function bigToBytes32(n: bigint): Uint8Array {
   return hexToBytes(n.toString(16).padStart(64, "0"));

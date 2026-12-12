@@ -236,6 +236,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!heldKey) { setSecondsUntilWipe(null); return; }
     const tick = () => {
+      if (!heldKeyPresentRef.current) return;
       const remain = Math.round((lastActivity.current + autoWipeMinutes * 60000 - Date.now()) / 1000);
       if (remain <= 0) {
         wipeRef.current("Automatic wipe after " + autoWipeMinutes + " minutes of inactivity.");
@@ -243,9 +244,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setSecondsUntilWipe(remain);
       }
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
     tick();
     const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
   }, [heldKey, autoWipeMinutes]);
 
   const value = useMemo<WorkbenchState>(() => ({

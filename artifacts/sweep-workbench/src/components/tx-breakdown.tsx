@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type { TxBreakdown, TxField, TxFieldCategory } from "@workspace/btc-core";
 import { formatBtc, formatSats } from "@workspace/btc-core";
 import { cn } from "@/lib/utils";
-import { attempt, shortHash } from "@/lib/safe";
+import { attempt } from "@/lib/safe";
 import { CopyButton, Pill, Stat } from "@/components/kit";
 
 export const CATEGORY_META: Record<TxFieldCategory, { label: string; varName: string }> = {
@@ -57,6 +57,17 @@ export function TxBreakdownView({ breakdown }: { breakdown: TxBreakdown }) {
     });
     return m;
   }, [breakdown.fields]);
+
+  const publicKeyEntries = useMemo(() => {
+    const byPublicKey = new Map<string, number[]>();
+    for (const input of breakdown.inputs) {
+      if (!input.publicKeyHex) continue;
+      const inputs = byPublicKey.get(input.publicKeyHex) ?? [];
+      inputs.push(input.index);
+      byPublicKey.set(input.publicKeyHex, inputs);
+    }
+    return [...byPublicKey].map(([publicKeyHex, inputs]) => ({ publicKeyHex, inputs }));
+  }, [breakdown.inputs]);
 
   const s = breakdown.summary;
   const select = (id: string) => {
@@ -166,7 +177,6 @@ export function TxBreakdownView({ breakdown }: { breakdown: TxBreakdown }) {
               <li key={i.index} className="rounded-md border border-border bg-card px-3 py-2 font-mono text-[12px]" data-testid={"decoded-input-" + i.index}>
                 <div className="flex justify-between gap-2"><span className="text-muted-foreground">#{i.index}</span><span>seq 0x{i.sequence.toString(16).padStart(8, "0")}</span></div>
                 <div className="break-all" style={{ color: catColor("outpoint") }}>{i.prevTxid}:{i.prevVout}</div>
-                {i.publicKeyHex && <div className="break-all text-muted-foreground">pubkey {shortHash(i.publicKeyHex, 12)}</div>}
                 {i.sighashType && <div className="text-muted-foreground">sighash {i.sighashType}</div>}
               </li>
             ))}
@@ -185,6 +195,36 @@ export function TxBreakdownView({ breakdown }: { breakdown: TxBreakdown }) {
           </ul>
         </div>
       </div>
+
+      <section className="rounded-md border border-info/40 bg-info-bg/40 p-3" data-testid="decoded-public-keys" aria-label="Public keys found in transaction inputs">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="font-display text-[14px] font-semibold">Public keys found</h3>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">Full public keys extracted from the transaction&apos;s input scripts or witness data. These are public identifiers, not private keys.</p>
+          </div>
+          <Pill tone={publicKeyEntries.length ? "info" : "neutral"}>
+            {publicKeyEntries.length ? `${publicKeyEntries.length} ${publicKeyEntries.length === 1 ? "key" : "keys"}` : "none found"}
+          </Pill>
+        </div>
+        {publicKeyEntries.length ? (
+          <ul className="mt-3 space-y-2">
+            {publicKeyEntries.map((entry, index) => (
+              <li key={entry.publicKeyHex} className="rounded-md border border-border bg-background/80 p-2.5" data-testid={`decoded-public-key-${index}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[12.5px] font-semibold">Public key {index + 1}</div>
+                    <div className="text-[11.5px] text-muted-foreground">Found in input{entry.inputs.length === 1 ? "" : "s"} {entry.inputs.map((inputIndex) => `#${inputIndex}`).join(", ")}</div>
+                  </div>
+                  <CopyButton value={entry.publicKeyHex} label="Copy public key" testId={`button-copy-decoded-public-key-${index}`} />
+                </div>
+                <div className="mt-2 break-all font-mono text-[12px] leading-relaxed text-foreground" data-testid={`text-decoded-public-key-${index}`}>{entry.publicKeyHex}</div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-[12px] text-muted-foreground">No public key was found in this transaction&apos;s input data. Unsigned transactions and some input types do not reveal one in the raw bytes.</p>
+        )}
+      </section>
     </div>
   );
 }

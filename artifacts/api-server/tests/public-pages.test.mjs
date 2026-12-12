@@ -40,7 +40,7 @@ after(async () => {
 const request = (url, options = {}) => fetch(`${base}${url}`, { redirect: "manual", ...options });
 
 test("all public pages return meaningful initial HTML and one absolute canonical", async () => {
-  assert.equal(Object.keys(site.pages).length, 172);
+  assert.equal(Object.keys(site.pages).length, 173);
   for (const pathname of Object.keys(site.pages)) {
     const response = await request(`${pathname}?utm_source=regression`, { headers: { host: "untrusted.example" } });
     assert.equal(response.status, 200, pathname);
@@ -117,7 +117,7 @@ test("sitemap contains only canonical public pages and robots advertises it", as
   assert.match(response.headers.get("content-type"), /application\/xml/);
   const xml = await response.text();
   const urls = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(urls.length, 172);
+  assert.equal(urls.length, 173);
   assert.equal(new Set(urls).size, urls.length);
   for (const pathname of Object.keys(site.pages)) assert.ok(urls.includes(`${site.origin}${pathname}`));
   assert.doesNotMatch(xml, /lastmod|sign-in|sign-up|account|puzzles\/01|localhost/);

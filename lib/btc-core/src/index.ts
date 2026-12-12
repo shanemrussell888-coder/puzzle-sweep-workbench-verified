@@ -12,6 +12,7 @@ export * from "./amount";
 export * from "./address";
 export * from "./keys";
 export * from "./convert";
+export * from "./bsgs";
 export * from "./local-encryption";
 export * from "./puzzles";
 export * from "./utxo";

@@ -12,6 +12,7 @@ export const PUBLIC_ROUTES: Record<string, { title: string; description: string 
   "/keys": { title: "Bitcoin key converter", description: "Convert supported private and public key formats in your browser, including BIP38 export. Keep keys and passphrases private." },
   "/encrypt": { title: "Local encryption and decryption", description: "Encrypt and decrypt data locally in a browser worker. Keep your passphrase safe; losing it can make encrypted data unrecoverable." },
   "/practice": { title: "Learn to sweep, safely", description: "Practice all seven sweep steps with public sample keys and made-up coins. Learn fees, UTXOs, signatures and front-running risks without broadcasting." },
+  "/hunting": { title: "Private key hunting & tutorials", description: "Field manual and command builder for KeyHunt (BSGS, Address, XPOINT), Pollard's Kangaroo, cuBitCrack, and Bitcoin puzzle search strategies." },
   "/security": { title: "Security & front-running guide", description: "Learn about puzzle front-running, private mining-pool submission, air-gapped signing, key hygiene and independent transaction verification." },
   "/legal": { title: "Legal and terms of use", description: "Read the Puzzle Sweep Workbench terms, lawful-use requirements, privacy information and Bitcoin transaction risk disclosures." },
 };

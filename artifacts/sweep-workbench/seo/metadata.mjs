@@ -1,6 +1,6 @@
 // Public, authored content only. Never derive metadata from query strings or key input.
 export const SITE_NAME = "Puzzle Sweep Workbench";
-export const SITE_ORIGIN = "https://bitcoin-access-checker.replit.app";
+export const SITE_ORIGIN = "https://btcbuild2sweep.com";
 export const IMAGE_ALT = "Puzzle Sweep Workbench — Bitcoin puzzle tools, local key verification and transaction signing";
 
 const pages = {
@@ -14,6 +14,7 @@ const pages = {
   "/keys": ["Bitcoin Key Converter", "Convert Bitcoin private and public key formats locally, including WIF, hex, decimal, binary, Base64, and BIP38 encrypted key export."],
   "/encrypt": ["Local Data Encryption Tool", "Encrypt and decrypt data in your browser with the workbench's local encryption tool. Your plaintext and passphrase stay on your device."],
   "/practice": ["Bitcoin Sweep Practice Guide", "Learn Bitcoin sweep construction with sample keys, guided lessons, and a safe practice builder before working with real funds."],
+  "/hunting": ["Bitcoin Private Key Hunting and Tutorials", "Step-by-step tutorials for KeyHunt (BSGS, Address, XPOINT), Pollard's Kangaroo, cuBitCrack, and an interactive Bitcoin puzzle command builder."],
   "/security": ["Bitcoin Key Security Guide", "Understand local key handling, offline preparation, transaction verification, and front-running risks before building a Bitcoin puzzle sweep."],
   "/legal": ["Terms and Legal Information", "Read the terms, risk notices, and legal information for using Puzzle Sweep Workbench and its Bitcoin puzzle tools."],
 };

@@ -71,6 +71,22 @@
   --color-info: hsl(var(--info));
   --color-info-bg: hsl(var(--info-bg));
   --color-on-status: hsl(var(--on-status));
+  --color-toggle-amber: hsl(var(--toggle-amber));
+  --color-toggle-amber-fg: hsl(var(--toggle-amber-fg));
+  --color-toggle-amber-surface: hsl(var(--toggle-amber-surface));
+  --color-toggle-amber-border: hsl(var(--toggle-amber-border));
+  --color-toggle-vault: hsl(var(--toggle-vault));
+  --color-toggle-vault-fg: hsl(var(--toggle-vault-fg));
+  --color-toggle-vault-surface: hsl(var(--toggle-vault-surface));
+  --color-toggle-vault-border: hsl(var(--toggle-vault-border));
+  --color-toggle-emerald: hsl(var(--toggle-emerald));
+  --color-toggle-emerald-fg: hsl(var(--toggle-emerald-fg));
+  --color-toggle-emerald-surface: hsl(var(--toggle-emerald-surface));
+  --color-toggle-emerald-border: hsl(var(--toggle-emerald-border));
+  --color-toggle-crimson: hsl(var(--toggle-crimson));
+  --color-toggle-crimson-fg: hsl(var(--toggle-crimson-fg));
+  --color-toggle-crimson-surface: hsl(var(--toggle-crimson-surface));
+  --color-toggle-crimson-border: hsl(var(--toggle-crimson-border));
   --color-code-bg: hsl(var(--code-bg));
   --color-code-fg: hsl(var(--code-fg));
   --color-code-muted: hsl(var(--code-muted));
@@ -135,6 +151,24 @@
   --info-bg: 206 80% 90%;
   /* text drawn on top of a solid pass/fail/warn/info fill */
   --on-status: 0 0% 100%;
+
+  /* header status toggles: Key Memory (Signal Amber / Vault Indigo) & Network (Emerald / Crimson) */
+  --toggle-amber: 24 92% 42%;
+  --toggle-amber-fg: 0 0% 100%;
+  --toggle-amber-surface: 32 95% 94%;
+  --toggle-amber-border: 24 85% 48%;
+  --toggle-vault: 234 48% 36%;
+  --toggle-vault-fg: 0 0% 100%;
+  --toggle-vault-surface: 232 42% 93%;
+  --toggle-vault-border: 234 42% 48%;
+  --toggle-emerald: 156 72% 28%;
+  --toggle-emerald-fg: 0 0% 100%;
+  --toggle-emerald-surface: 152 52% 92%;
+  --toggle-emerald-border: 156 62% 38%;
+  --toggle-crimson: 352 76% 42%;
+  --toggle-crimson-fg: 0 0% 100%;
+  --toggle-crimson-surface: 354 78% 94%;
+  --toggle-crimson-border: 352 70% 48%;
 
   /* dark "terminal" wells for raw hex and key entry */
   --code-bg: 214 42% 12%;
@@ -234,6 +268,24 @@
   --info: 206 90% 68%;
   --info-bg: 210 60% 15%;
   --on-status: 216 45% 6%;
+
+  /* header status toggles (dark mode) */
+  --toggle-amber: 28 96% 54%;
+  --toggle-amber-fg: 216 45% 6%;
+  --toggle-amber-surface: 26 52% 13%;
+  --toggle-amber-border: 28 85% 50%;
+  --toggle-vault: 232 58% 52%;
+  --toggle-vault-fg: 0 0% 100%;
+  --toggle-vault-surface: 232 36% 14%;
+  --toggle-vault-border: 232 52% 52%;
+  --toggle-emerald: 154 68% 46%;
+  --toggle-emerald-fg: 216 45% 6%;
+  --toggle-emerald-surface: 154 46% 12%;
+  --toggle-emerald-border: 154 60% 44%;
+  --toggle-crimson: 354 82% 62%;
+  --toggle-crimson-fg: 216 45% 6%;
+  --toggle-crimson-surface: 354 50% 14%;
+  --toggle-crimson-border: 354 74% 56%;
 
   --code-bg: 216 40% 3%;
   --code-fg: 40 30% 94%;

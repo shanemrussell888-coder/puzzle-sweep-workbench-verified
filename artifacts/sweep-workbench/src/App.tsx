@@ -53,6 +53,7 @@ export function Router() {
     Keys: () => retryAttempt ? import('@/pages/keys?retry') : import('@/pages/keys'),
     Encrypt: () => retryAttempt ? import('@/pages/encrypt?retry') : import('@/pages/encrypt'),
     Practice: () => retryAttempt ? import('@/pages/practice?retry') : import('@/pages/practice'),
+    Hunting: () => retryAttempt ? import('@/pages/hunting?retry') : import('@/pages/hunting'),
     Security: () => retryAttempt ? import('@/pages/security?retry') : import('@/pages/security'),
     Legal: () => retryAttempt ? import('@/pages/legal?retry') : import('@/pages/legal'),
   }), [retryAttempt]);
@@ -71,6 +72,7 @@ export function Router() {
     Keys: lazy(loaders.Keys),
     Encrypt: lazy(loaders.Encrypt),
     Practice: lazy(loaders.Practice),
+    Hunting: lazy(loaders.Hunting),
     Security: lazy(loaders.Security),
     Legal: lazy(loaders.Legal),
   }), [loaders]);
@@ -103,6 +105,7 @@ export function Router() {
           <Route path="/keys" component={pages.Keys} />
           <Route path="/encrypt" component={pages.Encrypt} />
           <Route path="/practice" component={pages.Practice} />
+          <Route path="/hunting" component={pages.Hunting} />
           <Route path="/security" component={pages.Security} />
           <Route path="/legal" component={pages.Legal} />
           <Route component={pages.NotFound} />

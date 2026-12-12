@@ -50,7 +50,7 @@ test("provider state suppresses pending preparation events without replay", asyn
       root: appRoot,
       plugins: [react()],
       resolve: { alias: { "@": path.join(appRoot, "src") }, dedupe: ["react", "react-dom"] },
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: "custom",
       optimizeDeps: { noDiscovery: true, entries: [] },
       logLevel: "error",
@@ -984,7 +984,10 @@ test("provider state suppresses pending preparation events without replay", asyn
       const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
       const { Router: WouterRouter } = await import("wouter");
       const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+          mutations: { gcTime: Infinity },
+        },
       });
       const { default: Dashboard } = await server.ssrLoadModule("/src/pages/dashboard.tsx");
       const panelRequests = () => requests.filter((request) =>
@@ -1052,6 +1055,218 @@ test("provider state suppresses pending preparation events without replay", asyn
         if (previousClearInterval) Object.defineProperty(globalThis, "clearInterval", previousClearInterval);
         else Reflect.deleteProperty(globalThis, "clearInterval");
         browserOnline = true;
+      }
+    });
+
+    await t.test("dashboard manual retries stay paused offline and recover online", async () => {
+      dom.window.localStorage.clear();
+      dom.window.localStorage.setItem("psw.offlineMode", "1");
+      browserOnline = true;
+      const requests = [];
+      const attempts = new Map();
+      const intervals = [];
+      const previousFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+      const previousSetInterval = Object.getOwnPropertyDescriptor(globalThis, "setInterval");
+      const previousClearInterval = Object.getOwnPropertyDescriptor(globalThis, "clearInterval");
+      const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
+      Object.defineProperty(globalThis, "setInterval", {
+        configurable: true,
+        writable: true,
+        value: (callback, delay) => {
+          const timer = { callback, delay, cleared: false };
+          intervals.push(timer);
+          return timer;
+        },
+      });
+      Object.defineProperty(globalThis, "clearInterval", {
+        configurable: true,
+        writable: true,
+        value: (timer) => { timer.cleared = true; },
+      });
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        writable: true,
+        value: async (input) => {
+          const url = new URL(String(input), "http://localhost");
+          requests.push(url.pathname + url.search);
+          if (url.pathname === "/api/monitor/access") {
+            return new Response(JSON.stringify({ authenticated: false, canOperate: false }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          if (url.pathname === "/api/puzzles") {
+            return new Response(JSON.stringify([]), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+
+          const panel = url.pathname;
+          const attempt = (attempts.get(panel) ?? 0) + 1;
+          attempts.set(panel, attempt);
+          if (attempt <= 2) {
+            return new Response(JSON.stringify({ message: `Controlled ${panel} failure ${attempt}` }), {
+              status: 503,
+              headers: { "content-type": "application/json" },
+            });
+          }
+
+          let body;
+          switch (panel) {
+            case "/api/monitor/summary":
+              body = {
+                totalPuzzles: 160, solvedCount: 10, unsolvedCount: 150,
+                exposedUnsolvedCount: 0, unacknowledgedAlerts: 0, criticalAlerts: 0,
+                remainingRewardBtc: "1.25", lastScan: null, nextScanAt: null,
+                monitorEnabled: true, intervalMinutes: 30, easiestUnsolved: 2,
+              };
+              break;
+            case "/api/monitor/alerts":
+              body = [];
+              break;
+            case "/api/chain/sources":
+              body = {
+                sources: [], consensusHeight: 900001, heightsAgree: true,
+                checkedAt: "2026-12-07T12:00:00.000Z",
+              };
+              break;
+            case "/api/chain/fees":
+              body = {
+                sources: [], consensus: { fastest: 10, halfHour: 8, hour: 5, economy: 3 },
+                spread: "tight", mempoolTxCount: 100, nextBlockMedianFee: 6,
+                checkedAt: "2026-12-07T12:00:00.000Z",
+              };
+              break;
+            default:
+              assert.fail(`Unexpected dashboard request: ${url.pathname}${url.search}`);
+          }
+          return new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        },
+      });
+
+      const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+      const { Router: WouterRouter } = await import("wouter");
+      const queryClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+          mutations: { gcTime: Infinity },
+        },
+      });
+      const { default: Dashboard } = await server.ssrLoadModule("/src/pages/dashboard.tsx");
+      const OfflineModeControls = () => {
+        const { setOffline } = useWorkbench();
+        return React.createElement("button", {
+          type: "button",
+          "data-testid": "button-mode-offline",
+          onClick: () => setOffline(true),
+        }, "Offline");
+      };
+      const panelRequests = () => requests.filter((request) =>
+        request.startsWith("/api/monitor/summary")
+        || request.startsWith("/api/monitor/alerts?")
+        || request === "/api/chain/sources"
+        || request === "/api/chain/fees");
+      const waitFor = async (condition, label) => {
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+          if (condition()) return;
+          await act(async () => new Promise((resolve) => nativeSetTimeout(resolve, 5)));
+        }
+        assert.fail(`Timed out waiting for ${label}`);
+      };
+      const container = document.getElementById("root");
+      root = createRoot(container);
+      try {
+        await act(async () => root.render(
+          React.createElement(QueryClientProvider, { client: queryClient },
+            React.createElement(WouterRouter, null,
+              React.createElement(WorkbenchProvider, null,
+                React.createElement(OfflineModeControls),
+                React.createElement(Dashboard),
+              ),
+            ),
+          ),
+        ));
+
+        assert.match(container.textContent, /Offline mode is on\./);
+        assert.deepEqual(panelRequests(), [],
+          "mounting in Offline mode makes no summary, alert, source, or fee requests");
+        assert.equal(container.querySelectorAll('[data-testid="button-retry"]').length, 0,
+          "failed-panel retry controls are not available while Offline mode is on");
+
+        await act(async () => container.querySelector('[data-testid="button-return-online"]')
+          .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })));
+        await waitFor(
+          () => panelRequests().length === 4
+            && ["panel-summary", "panel-alerts", "panel-sources", "panel-fees"]
+              .every((id) => container.querySelector(`[data-testid="${id}"] [data-testid="button-retry"]`)),
+          "all live panel failures and retry actions",
+        );
+        const offlineStaleRetries = [
+          "panel-summary", "panel-alerts", "panel-sources", "panel-fees",
+        ].map((id) => container.querySelector(`[data-testid="${id}"] [data-testid="button-retry"]`));
+
+        await act(async () => container.querySelector('[data-testid="button-mode-offline"]')
+          .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })));
+        assert.equal(container.querySelectorAll('[data-testid="button-retry"]').length, 0,
+          "the dashboard removes failed-panel retry actions while Offline mode is on");
+        for (const retry of offlineStaleRetries) {
+          await act(async () => retry.dispatchEvent(
+            new dom.window.MouseEvent("click", { bubbles: true }),
+          ));
+        }
+        await act(async () => new Promise((resolve) => nativeSetTimeout(resolve, 0)));
+        assert.equal(panelRequests().length, 4,
+          "retry actions retained from the live view cannot make requests after switching Offline");
+        assert.deepEqual([...attempts.values()], [1, 1, 1, 1],
+          "none of the four live panel queries is retried while Offline mode is on");
+
+        await act(async () => container.querySelector('[data-testid="button-return-online"]')
+          .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })));
+        await waitFor(
+          () => panelRequests().length === 8
+            && ["panel-summary", "panel-alerts", "panel-sources", "panel-fees"]
+              .every((id) => container.querySelector(`[data-testid="${id}"] [data-testid="button-retry"]`)),
+          "live panels to remain retryable after returning online",
+        );
+        assert.deepEqual([...attempts.values()], [2, 2, 2, 2],
+          "returning online resumes each failed panel once");
+
+        const liveRetries = [
+          "panel-summary", "panel-alerts", "panel-sources", "panel-fees",
+        ].map((id) => container.querySelector(`[data-testid="${id}"] [data-testid="button-retry"]`));
+        await act(async () => {
+          for (const retry of liveRetries) {
+            retry.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+          }
+        });
+        await waitFor(
+          () => panelRequests().length === 12
+            && container.querySelector('[data-testid="stat-unsolved"]')?.textContent === "150"
+            && container.querySelector('[data-testid="text-consensus-height"]')?.textContent === "900001"
+            && container.querySelector('[data-testid="fee-fastest"]')?.textContent === "10"
+            && ["panel-summary", "panel-alerts", "panel-sources", "panel-fees"]
+              .every((id) => !container.querySelector(`[data-testid="${id}"] [data-testid="button-retry"]`)),
+          "manual retries to recover all four live panels",
+        );
+        assert.deepEqual([...attempts.values()], [3, 3, 3, 3],
+          "manual retry in live mode requests each failed panel exactly once");
+      } finally {
+        await act(async () => root.unmount());
+        root = null;
+        queryClient.clear();
+        if (previousFetch) Object.defineProperty(globalThis, "fetch", previousFetch);
+        else Reflect.deleteProperty(globalThis, "fetch");
+        if (previousSetInterval) Object.defineProperty(globalThis, "setInterval", previousSetInterval);
+        else Reflect.deleteProperty(globalThis, "setInterval");
+        if (previousClearInterval) Object.defineProperty(globalThis, "clearInterval", previousClearInterval);
+        else Reflect.deleteProperty(globalThis, "clearInterval");
+        dom.window.localStorage.clear();
+        browserOnline = true;
+        await setBrowserOnline(true);
       }
     });
 
@@ -1310,6 +1525,35 @@ test("provider state suppresses pending preparation events without replay", asyn
         assert.deepEqual(panelRequests(), [],
           "stale queries and cleared dashboard timers make no panel requests in Offline mode");
 
+        await act(async () => root.unmount());
+        root = null;
+        requests.length = 0;
+        root = createRoot(container);
+        await act(async () => root.render(
+          React.createElement(QueryClientProvider, { client: queryClient },
+            React.createElement(WouterRouter, null,
+              React.createElement(WorkbenchProvider, null,
+                React.createElement(OfflineModeControls),
+                React.createElement(Dashboard),
+              ),
+            ),
+          ),
+        ));
+        assert.equal(dom.window.localStorage.getItem("psw.offlineMode"), "1",
+          "Offline mode is persisted before the dashboard is freshly mounted");
+        assert.deepEqual(panelRequests(), [],
+          "mounting a fresh dashboard with saved Offline mode makes no live panel requests");
+        assert.deepEqual(activeDashboardTimers(), [],
+          "a fresh Offline dashboard does not start polling schedules");
+        assert.equal(container.querySelector('[data-testid="stat-unsolved"]')?.textContent, "150",
+          "cached monitor data remains visible after the fresh Offline mount");
+        assert.equal(container.querySelector('[data-testid="text-consensus-height"]')?.textContent, "900001",
+          "cached source data remains visible after the fresh Offline mount");
+        assert.equal(container.querySelector('[data-testid="alert-1"]')?.textContent.includes("Cached alert"), true,
+          "cached alert data remains visible after the fresh Offline mount");
+        assert.equal(container.querySelector('[data-testid="fee-fastest"]')?.textContent, "10",
+          "cached fee data remains visible after the fresh Offline mount");
+
         responseVersion = "refreshed";
         failFirstSourceRefresh = false;
         failFirstFeeRefresh = false;
@@ -1471,8 +1715,8 @@ test("provider state suppresses pending preparation events without replay", asyn
           "/api/monitor/summary",
         ], "reconnection sends one request for each dashboard live panel");
         assert.equal(container.querySelector('[data-testid="stat-unsolved"]').textContent, "159");
-        assert.equal(container.querySelector('[data-testid="text-consensus-height"]'), null,
-          "the source panel shows its error instead of stale values after the request fails");
+        assert.equal(container.querySelector('[data-testid="text-consensus-height"]').textContent, "900001",
+          "the last successful source height remains visible after a failed refresh");
         assert.match(
           container.querySelector('[data-testid="panel-sources"]').textContent,
           /Controlled source failure/,
@@ -1482,8 +1726,8 @@ test("provider state suppresses pending preparation events without replay", asyn
           /Controlled fee failure/,
         );
         assert.equal(container.querySelector('[data-testid="alert-2"]').textContent.includes("Fresh alert after reconnect"), true);
-        assert.equal(container.querySelector('[data-testid="fee-fastest"]'), null,
-          "the failed fee panel shows its error instead of stale values");
+        assert.equal(container.querySelector('[data-testid="fee-fastest"]').textContent, "10",
+          "the last successful fee estimate remains visible after a failed refresh");
         assert.equal(queryClient.getQueryData(["/api/monitor/summary"]).unsolvedCount, 159);
 
         const sourceRetry = container.querySelector('[data-testid="panel-sources"] [data-testid="button-retry"]');
@@ -1506,7 +1750,7 @@ test("provider state suppresses pending preparation events without replay", asyn
         ].sort(), "retrying source health requests only that panel again");
         assert.equal(container.querySelector('[data-testid="stat-unsolved"]').textContent, "159");
         assert.equal(container.querySelector('[data-testid="alert-2"]').textContent.includes("Fresh alert after reconnect"), true);
-        assert.equal(container.querySelector('[data-testid="fee-fastest"]'), null);
+        assert.equal(container.querySelector('[data-testid="fee-fastest"]').textContent, "10");
         assert.equal(panelRequests().filter((request) => request === "/api/chain/fees").length, 1,
           "the fee request is not repeated when source health is retried");
       } finally {
@@ -1687,7 +1931,10 @@ test("provider state suppresses pending preparation events without replay", asyn
       const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
       const { Router: WouterRouter } = await import("wouter");
       const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+          mutations: { gcTime: Infinity },
+        },
       });
       const { default: Dashboard } = await server.ssrLoadModule("/src/pages/dashboard.tsx");
       const waitFor = async (condition, label) => {
@@ -1784,14 +2031,16 @@ test("provider state suppresses pending preparation events without replay", asyn
         await fireIntervals(30000);
         await waitFor(
           () => count("/api/monitor/summary") === 3 && count("/api/monitor/alerts?") === 3
-            && count("/api/monitor/access") === 3,
+            && count("/api/monitor/access") === 3
+            && queryClient.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle")
+            && !container.querySelector('[data-testid="panel-summary"] [data-testid="button-retry"]'),
           "the next 30-second refresh after the retry",
         );
         assert.equal(summaryAttempts, 3,
           "the next 30-second tick makes exactly one summary recovery request");
         assert.equal(alertAttempts, 3,
           "the alerts panel keeps its own scheduled request during summary recovery");
-        assert.equal(container.querySelector('[data-testid="panel-summary"] [data-testid="button-retry"]'), null,
+        assert.equal(Boolean(container.querySelector('[data-testid="panel-summary"] [data-testid="button-retry"]')), false,
           "the summary panel leaves its error state after the scheduled recovery");
         assert.equal(count("/api/chain/sources"), 2,
           "the 30-second refresh cycle does not add a source request");
@@ -1845,8 +2094,20 @@ test("provider state suppresses pending preparation events without replay", asyn
         assert.equal(count("/api/chain/sources"), 4,
           "the failed scheduled refresh starts exactly one source request");
         await waitFor(
-          () => container.querySelector('[data-testid="text-consensus-height"]')?.textContent === "900004",
-          "the source panel to retain its last successful value after the failed refresh",
+          () => container.querySelector('[data-testid="panel-sources"] [data-testid="button-retry"]')
+            && container.querySelector('[data-testid="panel-sources"]')
+              ?.textContent.includes("Controlled scheduled source failure"),
+          "the failed source refresh to show its error and retry action",
+        );
+        assert.equal(
+          container.querySelector('[data-testid="text-consensus-height"]')?.textContent,
+          "900004",
+          "the last successful source height remains visible after a failed scheduled refresh",
+        );
+        assert.match(
+          container.querySelector('[data-testid="text-refresh-sources"]')?.textContent ?? "",
+          /Latest refresh failed/,
+          "a failed source refresh marks the preserved source health as stale",
         );
         assert.equal(count("/api/chain/fees"), 5,
           "the fee panel refreshes on the same 60-second tick despite the source failure");
@@ -1873,14 +2134,16 @@ test("provider state suppresses pending preparation events without replay", asyn
         await fireIntervals(30000);
         await waitFor(
           () => count("/api/monitor/summary") === 5 && count("/api/monitor/alerts?") === 5
-            && count("/api/monitor/access") === 5,
+            && count("/api/monitor/access") === 5
+            && queryClient.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle")
+            && !container.querySelector('[data-testid="panel-alerts"] [data-testid="button-retry"]'),
           "the next 30-second tick to recover alerts and refresh summary",
         );
         assert.equal(summaryAttempts, 5,
           "the summary panel makes exactly one scheduled request during alerts recovery");
         assert.equal(alertAttempts, 5,
           "the next 30-second tick makes exactly one alerts recovery request");
-        assert.equal(container.querySelector('[data-testid="panel-alerts"] [data-testid="button-retry"]'), null,
+        assert.equal(Boolean(container.querySelector('[data-testid="panel-alerts"] [data-testid="button-retry"]')), false,
           "the alerts panel leaves its error state after the scheduled recovery");
         assert.deepEqual(intervals.filter((timer) => !timer.cleared && timer.dashboardSchedule), dashboardTimers,
           "summary and alerts failures preserve the original dashboard timers");
@@ -1921,6 +2184,7 @@ test("provider state suppresses pending preparation events without replay", asyn
       const intervals = [];
       const attempts = { summary: 0, alerts: 0 };
       let resolvePendingSummary;
+      let pendingSummaryResolved = false;
       const previousFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
       const previousSetInterval = Object.getOwnPropertyDescriptor(globalThis, "setInterval");
       const previousClearInterval = Object.getOwnPropertyDescriptor(globalThis, "clearInterval");
@@ -1954,16 +2218,21 @@ test("provider state suppresses pending preparation events without replay", asyn
             attempts.summary += 1;
             if (attempts.summary === 2) {
               return new Promise((resolve) => {
-                resolvePendingSummary = () => resolve(new Response(JSON.stringify({
-                  totalPuzzles: 160, solvedCount: 10, unsolvedCount: 150,
-                  exposedUnsolvedCount: 0, unacknowledgedAlerts: 1, criticalAlerts: 0,
-                  remainingRewardBtc: "1.25", lastScan: null, nextScanAt: null,
-                  monitorEnabled: true, intervalMinutes: 30, easiestUnsolved: 2,
-                }), { status: 200, headers: { "content-type": "application/json" } }));
+                resolvePendingSummary = () => {
+                  if (pendingSummaryResolved) return;
+                  pendingSummaryResolved = true;
+                  resolve(new Response(JSON.stringify({
+                    totalPuzzles: 160, solvedCount: 11, unsolvedCount: 149,
+                    exposedUnsolvedCount: 0, unacknowledgedAlerts: 1, criticalAlerts: 0,
+                    remainingRewardBtc: "1.24", lastScan: null, nextScanAt: null,
+                    monitorEnabled: true, intervalMinutes: 30, easiestUnsolved: 2,
+                  }), { status: 200, headers: { "content-type": "application/json" } }));
+                };
               });
             }
             return new Response(JSON.stringify({
-              totalPuzzles: 160, solvedCount: 10, unsolvedCount: 150,
+              totalPuzzles: 160, solvedCount: attempts.summary === 3 ? 12 : 10,
+              unsolvedCount: attempts.summary === 3 ? 148 : 150,
               exposedUnsolvedCount: 0, unacknowledgedAlerts: 1, criticalAlerts: 0,
               remainingRewardBtc: "1.25", lastScan: null, nextScanAt: null,
               monitorEnabled: true, intervalMinutes: 30, easiestUnsolved: 2,
@@ -2016,13 +2285,23 @@ test("provider state suppresses pending preparation events without replay", asyn
       const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
       const { Router: WouterRouter } = await import("wouter");
       const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+          mutations: { gcTime: Infinity },
+        },
       });
       const { default: Dashboard } = await server.ssrLoadModule("/src/pages/dashboard.tsx");
       const waitFor = async (condition, label) => {
         for (let attempt = 0; attempt < 120; attempt += 1) {
           if (condition()) return;
           await act(async () => new Promise((resolve) => nativeSetTimeout(resolve, 5)));
+        }
+        assert.fail(`Timed out waiting for ${label}`);
+      };
+      const waitForRequest = async (condition, label) => {
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+          if (condition()) return;
+          await new Promise((resolve) => nativeSetTimeout(resolve, 5));
         }
         assert.fail(`Timed out waiting for ${label}`);
       };
@@ -2041,9 +2320,11 @@ test("provider state suppresses pending preparation events without replay", asyn
         ));
         await waitFor(
           () => attempts.summary === 1 && attempts.alerts === 1
+            && container.querySelector('[data-testid="stat-unsolved"]')
             && queryClient.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle"),
           "the successful initial summary and alerts requests",
         );
+        assert.equal(container.querySelector('[data-testid="stat-unsolved"]').textContent, "150");
         const originalTimer = refreshTimers();
         assert.equal(originalTimer.length, 1, "the dashboard owns one 30-second summary and alerts timer");
         assert.equal(originalTimer[0].delay, 30000, "summary and alerts use the 30-second schedule");
@@ -2054,7 +2335,8 @@ test("provider state suppresses pending preparation events without replay", asyn
         await waitFor(
           () => attempts.summary === 2 && attempts.alerts === 2 && resolvePendingSummary
             && queryClient.getQueryCache().find({ queryKey: ["/api/monitor/alerts", { unacknowledgedOnly: true, limit: 8 }], exact: true })
-              ?.state.fetchStatus === "idle",
+              ?.state.fetchStatus === "idle"
+            && container.querySelector('[data-testid="panel-alerts"] [data-testid="button-retry"]'),
           "the summary refresh to remain pending while the alerts refresh fails",
         );
         assert.equal(count("/api/monitor/summary"), 2,
@@ -2093,28 +2375,30 @@ test("provider state suppresses pending preparation events without replay", asyn
         await waitFor(
           () => attempts.summary === 2
             && queryClient.getQueryCache().find({ queryKey: ["/api/monitor/summary"], exact: true })
-              ?.state.fetchStatus === "idle",
+              ?.state.fetchStatus === "idle"
+            && container.querySelector('[data-testid="stat-unsolved"]')?.textContent === "149",
           "the pending summary request to complete",
         );
-        assert.equal(container.querySelector('[data-testid="panel-summary"] [data-testid="button-retry"]'), null,
+        assert.equal(Boolean(container.querySelector('[data-testid="panel-summary"] [data-testid="button-retry"]')), false,
           "successful summary refresh clears its error state");
 
         await act(async () => originalTimer[0].callback());
         await waitFor(
           () => attempts.summary === 3 && attempts.alerts === 4
-            && queryClient.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle"),
+            && queryClient.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle")
+            && !container.querySelector('[data-testid="panel-alerts"] [data-testid="button-retry"]'),
           "the next timer tick to refresh both panels after summary completes",
         );
         assert.equal(count("/api/monitor/summary"), 3,
           "the next tick after completion makes exactly one new summary request");
         assert.equal(count("/api/monitor/alerts?"), 4,
           "alerts continue on their schedule while summary recovers");
-        assert.equal(container.querySelector('[data-testid="panel-alerts"] [data-testid="button-retry"]'), null,
+        assert.equal(Boolean(container.querySelector('[data-testid="panel-alerts"] [data-testid="button-retry"]')), false,
           "successful alerts refresh clears its own error state");
         assert.deepEqual(refreshTimers(), originalTimer,
           "the dashboard preserves the same 30-second timer after completion and recovery");
       } finally {
-        if (resolvePendingSummary) await act(async () => resolvePendingSummary());
+        if (resolvePendingSummary) resolvePendingSummary();
         if (root) await act(async () => root.unmount());
         root = null;
         queryClient.clear();
@@ -2124,6 +2408,159 @@ test("provider state suppresses pending preparation events without replay", asyn
         else Reflect.deleteProperty(globalThis, "setInterval");
         if (previousClearInterval) Object.defineProperty(globalThis, "clearInterval", previousClearInterval);
         else Reflect.deleteProperty(globalThis, "clearInterval");
+        browserOnline = true;
+        await setBrowserOnline(true);
+      }
+    });
+
+    await t.test("acknowledging an alert refreshes the dashboard list and summary", async () => {
+      dom.window.localStorage.clear();
+      browserOnline = true;
+      const requests = [];
+      let acknowledged = false;
+      const alert = {
+        id: 1,
+        puzzleNumber: 2,
+        kind: "new_transaction",
+        severity: "warning",
+        message: "Dashboard acknowledgment regression",
+        acknowledged: false,
+        createdAt: "2026-12-07T12:00:00.000Z",
+      };
+      const previousFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+      const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        writable: true,
+        value: async (input, init = {}) => {
+          const url = new URL(String(input), "http://localhost");
+          const method = (init.method ?? "GET").toUpperCase();
+          requests.push({ path: url.pathname + url.search, method });
+          let body;
+          switch (url.pathname) {
+            case "/api/monitor/summary":
+              body = {
+                totalPuzzles: 160,
+                solvedCount: 10,
+                unsolvedCount: 150,
+                exposedUnsolvedCount: 0,
+                unacknowledgedAlerts: acknowledged ? 0 : 1,
+                criticalAlerts: 0,
+                remainingRewardBtc: "1.25",
+                lastScan: null,
+                nextScanAt: null,
+                monitorEnabled: true,
+                intervalMinutes: 30,
+                easiestUnsolved: 2,
+              };
+              break;
+            case "/api/monitor/alerts":
+              body = acknowledged ? [] : [alert];
+              break;
+            case "/api/monitor/alerts/1/acknowledge":
+              assert.equal(method, "POST", "acknowledgment uses the server's write endpoint");
+              assert.equal(new Headers(init.headers).get("x-monitor-action"), "1",
+                "the acknowledgment includes the required monitor action header");
+              acknowledged = true;
+              body = { ...alert, acknowledged: true };
+              break;
+            case "/api/chain/sources":
+              body = { sources: [], consensusHeight: 900001, heightsAgree: true, checkedAt: "2026-12-07T12:00:00.000Z" };
+              break;
+            case "/api/chain/fees":
+              body = {
+                sources: [], consensus: { fastest: 10, halfHour: 8, hour: 5, economy: 3 },
+                spread: "tight", mempoolTxCount: 100, nextBlockMedianFee: 6,
+                checkedAt: "2026-12-07T12:00:00.000Z",
+              };
+              break;
+            case "/api/monitor/access":
+              body = { authenticated: true, canOperate: true };
+              break;
+            case "/api/puzzles":
+              body = [];
+              break;
+            default:
+              assert.fail(`Unexpected dashboard request: ${method} ${url.pathname}${url.search}`);
+          }
+          return new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        },
+      });
+
+      const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+      const { Router: WouterRouter } = await import("wouter");
+      const queryClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+          mutations: { gcTime: Infinity },
+        },
+      });
+      const { default: Dashboard } = await server.ssrLoadModule("/src/pages/dashboard.tsx");
+      const waitFor = async (condition, label) => {
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+          if (condition()) return;
+          await act(async () => new Promise((resolve) => nativeSetTimeout(resolve, 5)));
+        }
+        assert.fail(`Timed out waiting for ${label}`);
+      };
+      const count = (path, method = "GET") => requests.filter(
+        (request) => request.path.startsWith(path) && request.method === method,
+      ).length;
+      const container = document.getElementById("root");
+      root = createRoot(container);
+      try {
+        await act(async () => root.render(
+          React.createElement(QueryClientProvider, { client: queryClient },
+            React.createElement(WouterRouter, null,
+              React.createElement(WorkbenchProvider, null, React.createElement(Dashboard)),
+            ),
+          ),
+        ));
+
+        await waitFor(
+          () => container.querySelector('[data-testid="alert-1"]')
+            && container.querySelector('[data-testid="stat-alerts"]')?.textContent === "1"
+            && queryClient.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle"),
+          "the initial alert and matching summary count",
+        );
+        assert.equal(count("/api/monitor/summary"), 1);
+        assert.equal(count("/api/monitor/alerts?"), 1);
+        assert.equal(container.querySelector('[data-testid="alert-1"]').textContent
+          .includes("Dashboard acknowledgment regression"), true);
+
+        await act(async () => container.querySelector('[data-testid="button-ack-1"]').dispatchEvent(
+          new dom.window.MouseEvent("click", { bubbles: true }),
+        ));
+
+        await waitFor(
+          () => acknowledged
+            && container.querySelector('[data-testid="alert-1"]') === null
+            && container.querySelector('[data-testid="stat-alerts"]')?.textContent === "0"
+            && count("/api/monitor/summary") === 2
+            && count("/api/monitor/alerts?") === 2
+            && queryClient.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle"),
+          "both dashboard panels to show the server's acknowledged state",
+        );
+        assert.equal(count("/api/monitor/alerts/1/acknowledge", "POST"), 1,
+          "the alert is acknowledged once");
+        assert.equal(count("/api/monitor/summary"), 2,
+          "the summary is refetched from the server after acknowledgment");
+        assert.equal(count("/api/monitor/alerts?"), 2,
+          "the alert list is refetched from the server after acknowledgment");
+        assert.equal(container.querySelector('[data-testid="panel-alerts"]').textContent
+          .includes("No unacknowledged activity"), true,
+        "the alerts panel shows the server's empty unacknowledged list");
+        assert.equal(container.querySelector('[data-testid="stat-alerts"]').textContent, "0",
+          "the summary count matches the refreshed alert list");
+      } finally {
+        if (root) await act(async () => root.unmount());
+        root = null;
+        queryClient.clear();
+        if (previousFetch) Object.defineProperty(globalThis, "fetch", previousFetch);
+        else Reflect.deleteProperty(globalThis, "fetch");
         browserOnline = true;
         await setBrowserOnline(true);
       }
@@ -2234,7 +2671,10 @@ test("provider state suppresses pending preparation events without replay", asyn
       const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
       const { Router: WouterRouter } = await import("wouter");
       const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+          mutations: { gcTime: Infinity },
+        },
       });
       const { default: Dashboard } = await server.ssrLoadModule("/src/pages/dashboard.tsx");
       const waitFor = async (condition, label) => {
@@ -2304,7 +2744,7 @@ test("provider state suppresses pending preparation events without replay", asyn
           "source health remains pending after fee rates succeed");
         assert.equal(queryClient.getQueryState(["/api/chain/fees"]).status, "success",
           "fee rates complete independently of source health");
-        assert.equal(container.querySelector('[data-testid="panel-sources"] [data-testid="text-consensus-height"]'), null,
+        assert.equal(Boolean(container.querySelector('[data-testid="panel-sources"] [data-testid="text-consensus-height"]')), false,
           "the pending source panel does not show a completed source result");
 
         await act(async () => rejectSourceRetry(new Error("Controlled source retry failure")));
@@ -2313,7 +2753,7 @@ test("provider state suppresses pending preparation events without replay", asyn
             .textContent.includes("Controlled source retry failure"),
           "the source retry to fail independently",
         );
-        assert.equal(container.querySelector('[data-testid="text-consensus-height"]'), null,
+        assert.equal(Boolean(container.querySelector('[data-testid="text-consensus-height"]')), false,
           "the failed source panel does not show success values");
         assert.ok(container.querySelector('[data-testid="panel-sources"] [data-testid="button-retry"]'),
           "the source panel remains retryable after its failure");
@@ -2456,7 +2896,10 @@ test("provider state suppresses pending preparation events without replay", asyn
       const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
       const { Router: WouterRouter } = await import("wouter");
       const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+          mutations: { gcTime: Infinity },
+        },
       });
       const { default: Dashboard } = await server.ssrLoadModule("/src/pages/dashboard.tsx");
       const waitFor = async (condition, label) => {
@@ -2519,7 +2962,7 @@ test("provider state suppresses pending preparation events without replay", asyn
           "the retry action has a panel-specific accessible name");
         assert.equal(sourceRetry.textContent.trim(), "Retry",
           "the panel-specific accessible name retains a concise visible label");
-        assert.equal(container.querySelector('[data-testid="text-consensus-height"]'), null,
+        assert.equal(Boolean(container.querySelector('[data-testid="text-consensus-height"]')), false,
           "the failed source panel shows no stale success content");
         assert.equal(container.querySelector('[data-testid="stat-unsolved"]').textContent, "150");
         assert.equal(container.querySelector('[data-testid="alert-1"]').textContent.includes("Dashboard control alert"), true);

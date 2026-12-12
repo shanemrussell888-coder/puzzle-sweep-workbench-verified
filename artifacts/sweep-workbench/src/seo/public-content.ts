@@ -1,6 +1,7 @@
 // Build-time only: never import this module into the interactive app.
 import { PUZZLES, PUZZLE_DATA_PROVENANCE } from "@workspace/btc-core/puzzles";
 import { LEGAL_SECTIONS, SECURITY_GUIDE_SECTIONS, type ContentSection } from "../content/legal";
+import { HUNTING_SECTIONS } from "../content/hunting";
 import { STEP_LESSONS, GLOSSARY, COMMON_MISTAKES, FAQ } from "../content/practice";
 import { PUBLIC_ROUTES, SITE_ORIGIN, publicMetadata } from "./routes";
 
@@ -27,6 +28,7 @@ export function createPublicSite(base = "/") {
       body += `<h2>Bitcoin puzzle directory</h2><ol>${PUZZLES.map((v) => `<li>${link(`/puzzles/${v.number}`, `Puzzle #${v.number}`)} — ${v.bits}-bit range, ${escapeHtml(v.rewardBtc)} BTC scheduled reward; ${v.solved ? "solved" : "no published solution"} in embedded dataset.</li>`).join("")}</ol>`;
     }
     if (path === "/security") body += sections(SECURITY_GUIDE_SECTIONS);
+    if (path === "/hunting") body += sections(HUNTING_SECTIONS);
     if (path === "/legal") body += sections(LEGAL_SECTIONS);
     if (path === "/practice") {
       body += p("Sweeping moves every coin controlled by one private key to a new address that only you control. Practice keys are public: never send real bitcoin to a practice address or paste a valuable key into the practice builder.");
@@ -35,7 +37,7 @@ export function createPublicSite(base = "/") {
       body += sections(FAQ.map((s, i) => ({ id: `faq-${i}`, title: s.q, body: [s.a] })));
       body += `<h2>Bitcoin glossary</h2>${GLOSSARY.map((g) => `<section><h3>${escapeHtml(g.title)}</h3><dl>${g.terms.map((t) => `<dt>${escapeHtml(t.term)}</dt><dd>${escapeHtml(t.plain)}</dd>`).join("")}</dl></section>`).join("")}`;
     }
-    if (!["/", "/puzzles", "/security", "/legal", "/practice"].includes(path)) {
+    if (!["/", "/puzzles", "/security", "/hunting", "/legal", "/practice"].includes(path)) {
       body += `<h2>Using this tool safely</h2>${p("The interactive controls load in your browser with JavaScript. Private-key processing and signing are strictly client-side; this page contains only public information. Use only funds you lawfully control and independently review transaction destinations and fees.")}`;
       body += `<p>${link("/practice", "Practice with sample keys")} · ${link("/security", "Read the security guide")}</p>`;
     }

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
     "build": "vite build --config vite.config.ts && pnpm run check:initial-entry-size && pnpm run check:lazy-page-size",
+    "build:offline-html": "node scripts/build-offline-html.mjs",
     "check:initial-entry-size": "node scripts/check-initial-entry-size.mjs",
     "check:direct-routes": "node scripts/check-direct-routes.mjs",
     "test:route-controls": "node --test scripts/test-route-controls.mjs",
@@ -14,7 +15,7 @@
     "test:analytics-browser": "playwright test tests/analytics-privacy.spec.ts",
     "test:error-boundary": "node scripts/test-error-boundary.mjs",
     "test:key-input-wipe": "node scripts/test-key-input-wipe.mjs",
-    "test:analytics": "node --test scripts/test-analytics.mjs scripts/test-analytics-provider.mjs",
+    "test:analytics": "node --test --test-concurrency=1 scripts/test-analytics.mjs scripts/test-analytics-provider.mjs scripts/test-dashboard-summary-recovery.mjs",
     "test:analytics-wiring": "node --test scripts/test-analytics-wiring.mjs",
     "test:public-metadata": "node scripts/test-public-metadata.mjs",
     "test:e2e:route-retry": "node scripts/test-route-retry.mjs",
@@ -74,6 +75,7 @@
     "framer-motion": "catalog:",
     "input-otp": "^1.4.2",
     "jsdom": "^26.1.0",
+    "jsqr": "^1.4.0",
     "lucide-react": "catalog:",
     "next-themes": "^0.4.6",
     "playwright-core": "^1.65.2",
@@ -95,6 +97,7 @@
   },
   "dependencies": {
     "@clerk/react": "^6.20.1",
-    "@clerk/themes": "^2.4.57"
+    "@clerk/themes": "^2.4.57",
+    "qrcode.react": "^4.2.0"
   }
 }

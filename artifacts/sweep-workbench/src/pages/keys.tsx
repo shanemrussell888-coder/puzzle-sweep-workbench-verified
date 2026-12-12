@@ -32,7 +32,7 @@ const TIPS = {
 
 export default function Keys() {
   const tabId = useId();
-  const [tab, setTab] = useState<"private" | "public">("private");
+  const [tab, setTab] = useState<"private" | "public" | "xpoint">("private");
   return (
     <div className="space-y-5">
       <PageHeader kicker="Key conversion" title="Key Converter Tool">
@@ -40,7 +40,11 @@ export default function Keys() {
       </PageHeader>
 
       <div role="tablist" aria-label="Key type" onKeyDown={navigateTabs} className="flex flex-wrap gap-2">
-        {([["private", "Private key", Lock, "#ff2d95"], ["public", "Public key", Radio, "#00c9a7"]] as const).map(([id, label, Icon, c]) => (
+        {([
+          ["private", "Private key", Lock, "#ff2d95"],
+          ["public", "Public key", Radio, "#00c9a7"],
+          ["xpoint", "XPOINT", Radio, KEY_COLORS.xonly.color],
+        ] as const).map(([id, label, Icon, c]) => (
           <button key={id} id={`${tabId}-tab-${id}`} aria-controls={`${tabId}-panel-${id}`} tabIndex={tab === id ? 0 : -1} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={"tab-" + id}
             className={cn("inline-flex items-center gap-2 rounded-lg border-2 px-4 py-2 font-display text-[14px] font-bold transition-colors", tab === id ? "text-white shadow" : "bg-card text-muted-foreground hover:text-foreground")}
             style={tab === id ? { background: c, borderColor: c, textShadow: "0 1px 1px rgba(0,0,0,.3)" } : { borderColor: c + "66" }}>
@@ -49,17 +53,19 @@ export default function Keys() {
         ))}
       </div>
 
-      {(["private", "public"] as const).map((id) => (
+      {(["private", "public", "xpoint"] as const).map((id) => (
         <div key={id} id={`${tabId}-panel-${id}`} role="tabpanel" aria-labelledby={`${tabId}-tab-${id}`} hidden={tab !== id} tabIndex={0} className="space-y-5">
-          {tab === id && <><Legend tab={tab} />{id === "private" ? <PrivateConverter /> : <PublicConverter />}</>}
+          {tab === id && <><Legend tab={tab} />{id === "private" ? <PrivateConverter /> : id === "public" ? <PublicConverter /> : <XpointConverter />}</>}
         </div>
       ))}
     </div>
   );
 }
 
-function Legend({ tab }: { tab: "private" | "public" }) {
-  const kinds: KeyColor[] = tab === "private" ? ["hex", "decimal", "binary", "wifc", "wifu", "base64", "bip38", "pubc", "pubu", "xonly"] : ["pubc", "pubu", "xonly", "coord", "h160"];
+function Legend({ tab }: { tab: "private" | "public" | "xpoint" }) {
+  const kinds: KeyColor[] = tab === "private"
+    ? ["hex", "decimal", "binary", "wifc", "wifu", "base64", "bip38", "pubc", "pubu", "xonly"]
+    : tab === "public" ? ["pubc", "pubu", "xonly", "coord", "h160"] : ["pubc", "pubu", "xonly"];
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-border bg-card/60 px-3 py-2" data-testid="key-legend">
       <span className="mr-1 font-mono text-[10.5px] uppercase tracking-wide text-muted-foreground">Colour key</span>
@@ -261,6 +267,68 @@ function PublicConverter() {
               <HashPair c={r.hash160Compressed} u={r.hash160Uncompressed} />
             </KeyCard>
           </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const XPOINT_EXAMPLES = [
+  { label: "Compressed example", value: "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798" },
+  { label: "Uncompressed example", value: "0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8" },
+];
+
+function XpointConverter() {
+  const [value, setValue] = useState("");
+  const result = useMemo(() => (value.trim() ? convertPublicKey(value) : null), [value]);
+  const inputKind: Record<string, KeyColor> = { compressed: "pubc", uncompressed: "pubu", "x-only": "xonly" };
+
+  return (
+    <div className="space-y-4">
+      <Panel kicker="Public key only" title="Convert to XPOINT">
+        <label htmlFor="xpoint-public-key" className="mb-1 block text-[12.5px] font-semibold">Compressed or uncompressed public key</label>
+        <textarea
+          id="xpoint-public-key"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          rows={2}
+          spellCheck={false}
+          data-testid="input-xpoint"
+          placeholder="02… / 03… (66 hex) or 04… (130 hex)"
+          className="w-full resize-y rounded-md border-2 border-input bg-background px-3 py-2 font-mono text-[13px] outline-none focus:border-primary"
+        />
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="text-muted-foreground">Try:</span>
+          {XPOINT_EXAMPLES.map((example) => (
+            <button key={example.label} type="button" onClick={() => setValue(example.value)} className="rounded border border-border px-2 py-0.5 font-semibold hover:bg-muted">
+              {example.label}
+            </button>
+          ))}
+          {value && <button type="button" onClick={() => setValue("")} className="ml-auto text-muted-foreground underline">Clear</button>}
+        </div>
+        <p className="mt-2 text-[12px] text-muted-foreground">
+          Conversion runs in this browser. XPOINT is the 32-byte BIP-340 x-only public key (the even-Y point); it is not a Taproot output key or Bitcoin address.
+        </p>
+      </Panel>
+
+      {!result && <EmptyState icon={Radio} title="XPOINT result appears here">Paste a compressed or uncompressed public key above.</EmptyState>}
+      {result && !result.ok && <Banner tone="fail" title="Can't convert this public key">{result.error}</Banner>}
+      {result?.ok && (
+        <>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-4 py-3" data-testid="xpoint-summary">
+            <span className="text-[12.5px] text-muted-foreground">{result.inputForm === "x-only" ? "Already in" : "Converted from"}</span>
+            <KeyTag kind={inputKind[result.inputForm!]!}>{result.inputForm}</KeyTag>
+            <Pill tone="pass">valid secp256k1 point</Pill>
+          </div>
+          <KeyCard
+            kind="xonly"
+            title="XPOINT (BIP-340 x-only public key)"
+            value={result.xOnly}
+            tip={TIPS.xonly}
+            meta="32-byte X coordinate · even-Y lift"
+            testId="xpoint-out"
+          />
+          {result.inputForm === "x-only" && <Banner tone="info">This input is already in XPOINT form. The displayed value is unchanged.</Banner>}
         </>
       )}
     </div>

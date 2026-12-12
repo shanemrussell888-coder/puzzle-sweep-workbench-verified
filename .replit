@@ -77,3 +77,6 @@ channel = "stable-25_05"
 deploymentTarget = "vm"
 run = ["bash", "-c", "NODE_ENV=production PORT=5000 node --enable-source-maps artifacts/api-server/dist/index.mjs"]
 build = ["bash", "-c", "PORT=5000 BASE_PATH=/ pnpm run build"]
+
+[objectStorage]
+defaultBucketID = "replit-objstore-3e18b3a7-9828-4abe-9dd1-2c22055fb7f9"

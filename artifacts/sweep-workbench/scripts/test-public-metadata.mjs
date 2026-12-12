@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { SITE_ORIGIN } from "../seo/metadata.mjs";
 
+assert.equal(SITE_ORIGIN, "https://btcbuild2sweep.com");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = await readFile(new URL("../index.html", import.meta.url), "utf8");
 process.env.PORT = "5000";
@@ -25,18 +27,18 @@ for (const base of ["/", "/tools/workbench/"]) {
       const metadata = html.match(/<!-- public-metadata:start -->([\s\S]*?)<!-- public-metadata:end -->/)?.[1];
       assert.ok(metadata, "initial metadata block exists");
       assert.ok(html.includes(`<title>${title}`));
-      assert.ok(html.includes(`property="og:url" content="https://bitcoin-access-checker.replit.app${base}${route.slice(1)}"`));
+      assert.ok(html.includes(`property="og:url" content="${SITE_ORIGIN}${base}${route.slice(1)}"`));
       assert.ok(html.includes(`href="${base}favicon.svg"`));
-      assert.ok(html.includes(`name="twitter:image" content="https://bitcoin-access-checker.replit.app${base}social-card.png"`));
+      assert.ok(html.includes(`name="twitter:image" content="${SITE_ORIGIN}${base}social-card.png"`));
       const scripts = [...html.matchAll(/<script id="public-structured-data" type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
       assert.equal(scripts.length, 1);
       const data = JSON.parse(scripts[0][1]);
       const [website, application, page] = data["@graph"];
       assert.equal(data["@context"], "https://schema.org");
       assert.equal(application["@type"], "WebApplication");
-      assert.equal(application["@id"], `https://bitcoin-access-checker.replit.app${base}#application`);
+      assert.equal(application["@id"], `${SITE_ORIGIN}${base}#application`);
       assert.equal(application.isPartOf["@id"], website["@id"]);
-      assert.equal(page.url, `https://bitcoin-access-checker.replit.app${base}${route.slice(1)}`);
+      assert.equal(page.url, `${SITE_ORIGIN}${base}${route.slice(1)}`);
       assert.equal(page.about["@id"], application["@id"]);
       // Development tools inject their own unrelated scripts/data URLs.
       assert.doesNotMatch(metadata, /NEVER_INCLUDE_THIS|Update this description|data:image/);

@@ -28,6 +28,7 @@ const expectedHeadings = new Map([
   ['/keys', 'Key Converter Tool'],
   ['/encrypt', 'Encrypt sensitive data'],
   ['/practice', 'Learn to sweep, safely'],
+  ['/hunting', 'Private key hunting & tutorials'],
   ['/security', 'Security & front-running guide'],
   ['/legal', 'Legal'],
 ]);
@@ -310,7 +311,7 @@ async function checkRoute(url, route) {
   }
 }
 
-export async function checkRenderedRoute(page, url, route, expectedHeading, { reload = false, timeoutMs = 15000, apiEvent } = {}) {
+export async function checkRenderedRoute(page, url, route, expectedHeading, { reload = false, timeoutMs = 15000, apiEvent, apiError = false } = {}) {
   let lastHeading = null;
   let lastBodyText = '';
   const expectedIdentity = expectedPuzzleIdentities.get(route);
@@ -353,6 +354,7 @@ export async function checkRenderedRoute(page, url, route, expectedHeading, { re
                 .find((element) => element.children.length === 0 && element.textContent.trim() === label);
               return labelElement?.parentElement?.nextElementSibling?.innerText?.trim() ?? null;
             };
+            const eventLogPanel = ${apiError ? `[...document.querySelectorAll('main section')].find((section) => section.querySelector('h2')?.textContent?.trim() === 'Event log')` : 'null'};
             return JSON.stringify({
               beforeReload: window.__routeCheckBeforeReload === true,
               heading: heading?.textContent?.trim() ?? null,
@@ -367,6 +369,7 @@ export async function checkRenderedRoute(page, url, route, expectedHeading, { re
                 status: pageHeader?.querySelector('span')?.textContent?.trim() ?? null,
               },
               apiEvent: ${apiEvent ? `document.querySelector('[data-testid="event-${apiEvent.id}"]')?.textContent?.includes(${JSON.stringify(apiEvent.message)}) === true` : 'true'},
+              apiErrorSettled: ${apiError ? `Boolean(eventLogPanel && eventLogPanel.textContent?.includes('No events recorded') && !eventLogPanel.querySelector('.animate-pulse') && !eventLogPanel.querySelector('[data-testid^="event-"]'))` : 'true'},
             });
           })()`,
           returnByValue: true,
@@ -385,12 +388,12 @@ export async function checkRenderedRoute(page, url, route, expectedHeading, { re
           .map(([field, expected]) => `${field}: expected "${expected}", last saw ${JSON.stringify(renderedPage.identity?.[field] ?? null)}`)
         : [];
       lastControlFailures = renderedPage.controlFailures;
-      if (lastHeading === expectedHeading && identityMismatches.length === 0 && renderedPage.apiEvent && lastControlFailures.length === 0 &&
+      if (lastHeading === expectedHeading && identityMismatches.length === 0 && renderedPage.apiEvent && renderedPage.apiErrorSettled && lastControlFailures.length === 0 &&
           (!reload || !renderedPage.beforeReload)) return;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     lastError = new Error(
-      `expected page heading "${expectedHeading}", last saw ${lastHeading === null ? 'none' : `"${lastHeading}"`}.${identityMismatches.length ? ` Puzzle identity mismatch: ${identityMismatches.join('; ')}.` : ''}${apiEvent ? ` Required API event: "${apiEvent.message}".` : ''} Primary control failures: ${lastControlFailures.length ? lastControlFailures.join('; ') : 'none'}. Browser text: "${lastBodyText}". Browser errors: "${page.getConsoleErrors().slice(-3).join(' | ')}".`,
+      `expected page heading "${expectedHeading}", last saw ${lastHeading === null ? 'none' : `"${lastHeading}"`}.${identityMismatches.length ? ` Puzzle identity mismatch: ${identityMismatches.join('; ')}.` : ''}${apiEvent ? ` Required API event: "${apiEvent.message}".` : ''}${apiError ? ' Required online API error state to settle.' : ''} Primary control failures: ${lastControlFailures.length ? lastControlFailures.join('; ') : 'none'}. Browser text: "${lastBodyText}". Browser errors: "${page.getConsoleErrors().slice(-3).join(' | ')}".`,
     );
   } catch (error) {
     lastError = error;
@@ -407,13 +410,14 @@ async function checkOnlinePuzzleRoutes(page, previewUrl) {
   page.on('Fetch.requestPaused', ({ requestId, request }) => {
     void (async () => {
       const pathname = new URL(request.url).pathname;
-      requests.push({ pathname, method: request.method });
       const health = pathname === '/api/healthz' && request.method === 'GET';
       const matches = health || (pathname === fixture?.pathname && request.method === 'GET');
       if (!matches) interceptionErrors.push(`Unexpected online API request: ${request.method} ${pathname}`);
+      const responseCode = health ? 200 : matches ? (fixture.status ?? 200) : 500;
+      requests.push({ pathname, method: request.method, status: responseCode });
       await page.send('Fetch.fulfillRequest', {
         requestId,
-        responseCode: matches ? 200 : 500,
+        responseCode,
         responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
         body: Buffer.from(JSON.stringify(health ? { status: 'ok' } : matches ? fixture.body : { error: 'Unexpected test request' })).toString('base64'),
       });
@@ -442,6 +446,7 @@ async function checkOnlinePuzzleRoutes(page, previewUrl) {
         };
         fixture = {
           pathname: `/api/puzzles/${number}`,
+          status: 200,
           body: {
             puzzle: {
               ...expectedPuzzleIdentities.get(route),
@@ -460,11 +465,31 @@ async function checkOnlinePuzzleRoutes(page, previewUrl) {
         const requestCount = requests.length;
         await checkRenderedRoute(page, routeUrl(previewUrl, route), route, expectedHeadings.get(route), { reload, apiEvent });
         const actionRequests = requests.slice(requestCount);
-        if (!actionRequests.some((request) => request.pathname === fixture.pathname && request.method === 'GET')) {
+        if (!actionRequests.some((request) => request.pathname === fixture.pathname && request.method === 'GET' && request.status === 200)) {
           throw new Error(`Online ${action} of ${route} did not request ${fixture.pathname}.`);
         }
         if (interceptionErrors.length) throw new Error(interceptionErrors.join('; '));
         console.log(`Online browser ${action} OK: ${route} (API address and both range endpoints)`);
+      }
+    }
+
+    for (const number of [1, 160]) {
+      const route = `/puzzles/${number}`;
+      for (const reload of [false, true]) {
+        const action = reload ? 'refresh' : 'direct load';
+        fixture = {
+          pathname: `/api/puzzles/${number}`,
+          status: 500,
+          body: { error: `Controlled online puzzle ${number} ${action} failure` },
+        };
+        const requestCount = requests.length;
+        await checkRenderedRoute(page, routeUrl(previewUrl, route), route, expectedHeadings.get(route), { reload, apiError: true });
+        const actionRequests = requests.slice(requestCount);
+        if (!actionRequests.some((request) => request.pathname === fixture.pathname && request.method === 'GET' && request.status === 500)) {
+          throw new Error(`Online error ${action} of ${route} did not receive HTTP 500 from ${fixture.pathname}.`);
+        }
+        if (interceptionErrors.length) throw new Error(interceptionErrors.join('; '));
+        console.log(`Online browser error ${action} OK: ${route} (retained embedded address and both range endpoints after HTTP 500)`);
       }
     }
   } finally {

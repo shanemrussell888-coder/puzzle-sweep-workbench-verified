@@ -8,7 +8,7 @@ const workbenchPackagePath = fileURLToPath(new URL("../package.json", import.met
 const analyticsValidationCommand =
   "pnpm --filter @workspace/sweep-workbench run test:analytics";
 const analyticsTestCommand =
-  "node --test scripts/test-analytics.mjs scripts/test-analytics-provider.mjs";
+  "node --test --test-concurrency=1 scripts/test-analytics.mjs scripts/test-analytics-provider.mjs scripts/test-dashboard-summary-recovery.mjs";
 
 test("standard validation includes the analytics regression suite", async () => {
   const rootPackage = JSON.parse(await readFile(rootPackagePath, "utf8"));
@@ -22,10 +22,18 @@ test("standard validation includes the analytics regression suite", async () => 
 
 test("analytics regression suite includes provider suppression coverage", async () => {
   const workbenchPackage = JSON.parse(await readFile(workbenchPackagePath, "utf8"));
+  const tokens = workbenchPackage.scripts["test:analytics"].trim().split(/\s+/);
 
-  assert.equal(
-    workbenchPackage.scripts["test:analytics"],
-    analyticsTestCommand,
-    "analytics tests must run both event and provider regression cases",
+  assert.equal(tokens[0], "node", "analytics tests must run with node --test");
+  assert.ok(tokens.includes("--test"), "analytics tests must run with node --test");
+  assert.ok(tokens.includes("--test-concurrency=1"),
+    "analytics files must run sequentially to avoid shared Vite-port conflicts");
+  assert.ok(
+    tokens.includes("scripts/test-analytics.mjs")
+      && tokens.includes("scripts/test-analytics-provider.mjs")
+      && tokens.includes("scripts/test-dashboard-summary-recovery.mjs"),
+    "analytics tests must run event, provider and dashboard recovery regression cases",
   );
+  assert.equal(workbenchPackage.scripts["test:analytics"], analyticsTestCommand,
+    "analytics tests must use the configured regression files and serial runner");
 });

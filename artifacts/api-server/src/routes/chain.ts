@@ -38,6 +38,7 @@ import {
 } from "../lib/sources";
 import { timed, errMsg } from "../lib/http";
 import { createRequestRateLimiter } from "../middlewares/request-rate-limit";
+import { lookupForkAddress, validateForkAddress, type ForkTicker } from "../lib/fork-sources";
 
 const router: IRouter = Router();
 const ALL: SourceId[] = ["mempool", "blockstream", "blockchain_info", "blockcypher"];
@@ -184,6 +185,24 @@ router.get("/chain/address/:address", addressLimit, async (req, res) => {
       checkedAt: new Date(),
     }),
   );
+});
+
+const FORK_TICKERS = new Set<ForkTicker>(["XEC", "BCH", "BTG", "LTC"]);
+
+router.get("/chain/fork/:ticker/address/:address", addressLimit, async (req, res) => {
+  const rawTicker = String(req.params.ticker ?? "").trim().toUpperCase() as ForkTicker;
+  if (!FORK_TICKERS.has(rawTicker)) {
+    res.status(400).json({ error: "Unsupported fork network. Expected XEC, BCH, BTG, or LTC." });
+    return;
+  }
+  const rawAddress = String(req.params.address ?? "");
+  const v = validateForkAddress(rawTicker, rawAddress);
+  if (!v.ok) {
+    res.status(400).json({ error: v.error });
+    return;
+  }
+  const report = await lookupForkAddress(rawTicker, v.normalized, v.scriptType, v.hash160Hex);
+  res.json(report);
 });
 
 router.get("/chain/tx/:txid/hex", rawTransactionLimit, async (req, res) => {

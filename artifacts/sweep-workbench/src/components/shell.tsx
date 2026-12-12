@@ -1,14 +1,20 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Binary, Gauge, KeyRound, Hammer, Grid3x3, Radar, ShieldCheck, Scale, Settings2, Trash2, WifiOff, Wifi, Lock, Sun, Moon, Monitor, Check, ArrowLeftRight, KeySquare, Clock, GraduationCap, LockKeyhole } from "lucide-react";
+import { Binary, Gauge, KeyRound, Hammer, Grid3x3, Radar, ShieldCheck, Scale, Settings2, StickyNote, Trash2, WifiOff, Wifi, Lock, Sun, Moon, Monitor, Check, ArrowLeftRight, KeySquare, Clock, GraduationCap, LockKeyhole, Crosshair } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
 import { APP_CREATOR, APP_NAME, COPYRIGHT_NOTICE } from "@workspace/btc-core";
 import { useWorkbench, isValidHHMM } from "@/context/workbench";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { Dot } from "@/components/kit";
+import { CopyButton, Dot } from "@/components/kit";
+import { StickyNotePad } from "@/components/sticky-note-pad";
 import { cn } from "@/lib/utils";
 import { useAnalytics } from "@/hooks/use-analytics";
+
+const MultiDonationBanner = lazy(() =>
+  import("@/components/multi-donation-qr").then((m) => ({ default: m.MultiDonationBanner })),
+);
 
 const NAV = [
   { href: "/", label: "Command", icon: Gauge },
@@ -20,10 +26,13 @@ const NAV = [
   { href: "/convert", label: "Address converter", icon: ArrowLeftRight },
   { href: "/keys", label: "Key Converter Tool", icon: KeySquare },
   { href: "/encrypt", label: "Encrypt data", icon: LockKeyhole },
+  { href: "/hunting", label: "Key hunting", icon: Crosshair },
   { href: "/security", label: "Security guide", icon: ShieldCheck },
   { href: "/practice", label: "Practice", icon: GraduationCap },
   { href: "/legal", label: "Legal", icon: Scale },
 ];
+
+const DONATION_ADDRESS = "bc1qkk8frt2g4qaqclckc2nhu90kwfxra8lkpmt423";
 
 function fmtCountdown(s: number) {
   const m = Math.floor(s / 60);
@@ -33,12 +42,46 @@ function fmtCountdown(s: number) {
 function ModeToggle() {
   const { offline, setOffline } = useWorkbench();
   return (
-    <div className="flex rounded-md border border-border bg-background p-0.5 font-mono text-[11px] uppercase tracking-wider" data-testid="toggle-mode">
-      <button type="button" data-testid="button-mode-online" onClick={() => setOffline(false)} className={cn("flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors", !offline ? "bg-info text-on-status" : "text-muted-foreground hover:text-foreground")}>
-        <Wifi className="size-3.5" />Online
+    <div
+      role="group"
+      aria-label="Network mode"
+      data-testid="toggle-mode"
+      className={cn(
+        "inline-flex max-w-full flex-wrap items-center rounded-md border p-0.5 font-mono text-[11px] uppercase tracking-wider transition-colors",
+        offline
+          ? "border-toggle-crimson-border bg-toggle-crimson-surface"
+          : "border-toggle-emerald-border bg-toggle-emerald-surface",
+      )}
+    >
+      <button
+        type="button"
+        data-testid="button-mode-online"
+        aria-pressed={!offline}
+        onClick={() => setOffline(false)}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors",
+          !offline
+            ? "bg-toggle-emerald font-semibold text-toggle-emerald-fg shadow-xs"
+            : "text-foreground/75 hover:text-foreground",
+        )}
+      >
+        <Wifi className="size-3.5 shrink-0" />
+        <span>WiFi-Connected</span>
       </button>
-      <button type="button" data-testid="button-mode-offline" onClick={() => setOffline(true)} className={cn("flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors", offline ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground")}>
-        <WifiOff className="size-3.5" />Offline
+      <button
+        type="button"
+        data-testid="button-mode-offline"
+        aria-pressed={offline}
+        onClick={() => setOffline(true)}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors",
+          offline
+            ? "bg-toggle-crimson font-semibold text-toggle-crimson-fg shadow-xs"
+            : "text-foreground/75 hover:text-foreground",
+        )}
+      >
+        <WifiOff className="size-3.5 shrink-0" />
+        <span>WiFi-Disconnected</span>
       </button>
     </div>
   );
@@ -46,21 +89,75 @@ function ModeToggle() {
 
 function KeyChip() {
   const { heldKey, wipeKey, secondsUntilWipe } = useWorkbench();
-  if (!heldKey) {
-    return (
-      <div className="hidden items-center gap-1.5 rounded-md border border-dashed border-border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground sm:flex" data-testid="status-key-empty">
-        <Lock className="size-3.5" />No key in memory
-      </div>
-    );
-  }
+  const [, setLocation] = useLocation();
+  const isHeld = Boolean(heldKey);
   const low = secondsUntilWipe !== null && secondsUntilWipe < 120;
+
   return (
-    <div className="flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 py-0.5 pl-2.5 pr-0.5" data-testid="status-key-held">
-      <Dot tone="fail" pulse />
-      <span className="font-mono text-[11px] uppercase tracking-wider text-primary">Key held</span>
-      {secondsUntilWipe !== null && <span className={cn("hidden font-mono text-[11px] tnum sm:inline", low ? "text-fail" : "text-muted-foreground")} data-testid="text-wipe-countdown">auto-wipe {fmtCountdown(secondsUntilWipe)}</span>}
-      <button type="button" onClick={() => wipeKey()} data-testid="button-wipe-key" className="ml-1 inline-flex items-center gap-1 rounded bg-primary px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary-foreground hover:opacity-90">
-        <Trash2 className="size-3.5" />Wipe
+    <div
+      role="group"
+      aria-label="Key memory status"
+      data-testid={isHeld ? "status-key-held" : "status-key-empty"}
+      className={cn(
+        "inline-flex max-w-full flex-wrap items-center rounded-md border p-0.5 font-mono text-[11px] uppercase tracking-wider transition-colors",
+        isHeld
+          ? "border-toggle-amber-border bg-toggle-amber-surface"
+          : "border-toggle-vault-border bg-toggle-vault-surface",
+      )}
+    >
+      <button
+        type="button"
+        data-testid="button-key-in-memory"
+        aria-pressed={isHeld}
+        onClick={() => {
+          if (!isHeld) setLocation("/verify");
+        }}
+        title={isHeld ? "A private key is currently loaded in browser memory" : "Open Verify Key to load a private key into memory"}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors",
+          isHeld
+            ? "bg-toggle-amber font-semibold text-toggle-amber-fg shadow-xs"
+            : "text-foreground/75 hover:text-foreground",
+        )}
+      >
+        {isHeld ? (
+          <span className="relative inline-flex size-2 shrink-0">
+            <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60" />
+            <span className="relative inline-block size-2 rounded-full bg-current" />
+          </span>
+        ) : (
+          <KeyRound className="size-3.5 shrink-0" />
+        )}
+        <span>Hidden Key In Memory</span>
+        {isHeld && secondsUntilWipe !== null && (
+          <span
+            data-testid="text-wipe-countdown"
+            className={cn(
+              "ml-0.5 rounded px-1 py-0.25 text-[10px] tnum",
+              low ? "bg-fail text-on-status font-bold" : "bg-black/15 dark:bg-black/25",
+            )}
+          >
+            {fmtCountdown(secondsUntilWipe)}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        data-testid="button-wipe-key"
+        aria-pressed={!isHeld}
+        onClick={() => {
+          if (isHeld) wipeKey();
+        }}
+        title={isHeld ? "Immediately wipe the held private key from memory" : "No private key is currently held in memory"}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors",
+          !isHeld
+            ? "bg-toggle-vault font-semibold text-toggle-vault-fg shadow-xs"
+            : "text-foreground/85 hover:bg-toggle-amber/15 hover:text-foreground",
+        )}
+      >
+        {isHeld ? <Trash2 className="size-3.5 shrink-0" /> : <Lock className="size-3.5 shrink-0" />}
+        <span>Key Not In Memory</span>
       </button>
     </div>
   );
@@ -173,12 +270,39 @@ function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
 export function Footer() {
   return (
-    <footer className="mt-12 flex flex-col gap-2 border-t border-border py-5 text-[12px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between" data-testid="footer">
-      <span data-testid="text-copyright">{COPYRIGHT_NOTICE}</span>
-      <span className="flex gap-4">
-        <Link href="/legal" className="hover:text-foreground" data-testid="link-footer-legal">Legal &amp; Terms</Link>
-        <Link href="/security" className="hover:text-foreground" data-testid="link-footer-security">Security guide</Link>
-      </span>
+    <footer className="mt-8 border-t border-border pt-4 text-[12px] text-muted-foreground" data-testid="footer">
+      <section aria-label="Donation address" className="mb-3 overflow-hidden rounded-lg border border-indigo-300/80 bg-gradient-to-br from-indigo-50 via-blue-50 to-sky-50 shadow-sm dark:border-indigo-400/40 dark:from-indigo-950/70 dark:via-blue-950/50 dark:to-sky-950/40">
+        <div className="grid gap-2.5 p-2.5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:px-3.5">
+          <div className="min-w-0">
+            <div className="bg-gradient-to-r from-indigo-700 via-blue-600 to-sky-600 bg-clip-text font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] text-transparent dark:from-indigo-300 dark:via-blue-300 dark:to-sky-300">DONATION ADDRESS</div>
+            <p className="mt-0.5 font-display text-[13px] font-semibold leading-tight text-slate-900 dark:text-slate-100">Puzzle Sweep Workbench</p>
+            <p className="mt-0.5 text-[11px] text-slate-700 dark:text-slate-300">A fixed Bitcoin address for contributions.</p>
+          </div>
+          <div className="mx-auto rounded-md border border-indigo-200 bg-white p-1 shadow-sm dark:border-indigo-300/30" data-testid="donation-qr">
+            <QRCodeSVG
+              value={DONATION_ADDRESS}
+              size={76}
+              level="M"
+              marginSize={4}
+              bgColor="#ffffff"
+              fgColor="#000000"
+              className="block"
+              title="Scan to copy the Bitcoin donation address"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5 sm:items-end">
+            <code className="max-w-full break-all rounded border border-indigo-200 bg-white/90 px-2 py-1 font-mono text-[10.5px] leading-snug text-slate-900 dark:border-indigo-300/30 dark:bg-slate-950/60 dark:text-slate-100" data-testid="text-donation-address">{DONATION_ADDRESS}</code>
+            <CopyButton value={DONATION_ADDRESS} label="Copy address" testId="button-copy-donation-address" className="border-indigo-300 bg-white px-2 py-0.5 text-[11px] text-indigo-800 hover:border-blue-500 hover:text-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:border-indigo-300/40 dark:bg-slate-950/60 dark:text-indigo-200 dark:hover:border-sky-400 dark:hover:text-sky-100" />
+          </div>
+        </div>
+      </section>
+      <div className="flex flex-col gap-2 border-t border-border py-3 sm:flex-row sm:items-center sm:justify-between">
+        <span data-testid="text-copyright">{COPYRIGHT_NOTICE}</span>
+        <span className="flex gap-4">
+          <Link href="/legal" className="hover:text-foreground" data-testid="link-footer-legal">Legal &amp; Terms</Link>
+          <Link href="/security" className="hover:text-foreground" data-testid="link-footer-security">Security guide</Link>
+        </span>
+      </div>
     </footer>
   );
 }
@@ -187,6 +311,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const { offline, browserOnline } = useWorkbench();
   const [settings, setSettings] = useState(false);
+  const [mobileNotes, setMobileNotes] = useState(false);
   const health = useHealthCheck({ query: { enabled: !offline && browserOnline, queryKey: getHealthCheckQueryKey(), refetchInterval: 60000 } });
   const apiTone = offline ? "neutral" : health.isError ? "fail" : health.data ? "pass" : "warn";
   const isActive = (href: string) => (href === "/" ? location === "/" : location.startsWith(href));
@@ -194,22 +319,27 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-[100dvh]">
       <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
-        <Link href="/" className="block border-b border-sidebar-border px-5 pb-5 pt-6" data-testid="link-home">
+        <Link href="/" className="block shrink-0 border-b border-sidebar-border px-5 pb-5 pt-6" data-testid="link-home">
           <div className="mb-3 grid size-11 place-items-center rounded-md bg-sidebar-primary font-display text-[20px] font-bold text-sidebar-primary-foreground">PS</div>
           <div className="font-display text-[28px] font-bold leading-[1.05]">Puzzle Sweep</div>
           <div className="mt-1 font-mono text-[20px] font-semibold uppercase tracking-[0.14em] text-sidebar-primary">Workbench</div>
           <div className="mt-2.5 text-[12.5px] opacity-85" data-testid="text-creator">Created by <span className="font-semibold">{APP_CREATOR}</span></div>
         </Link>
-        <nav className="flex-1 space-y-0.5 px-3">
-          {NAV.map((n) => (
-            <Link key={n.href} href={n.href} data-testid={"nav-" + (n.href.replace("/", "") || "home")}
-              className={cn("group flex items-center gap-2.5 rounded-md px-3 py-2 text-[13px] transition-colors", isActive(n.href) ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_2px_0_0_hsl(var(--sidebar-primary))]" : "opacity-75 hover:bg-sidebar-accent/60 hover:opacity-100", n.href === "/security" && "mt-4")}>
-              <n.icon className={cn("size-4", isActive(n.href) && "text-sidebar-primary")} />
-              {n.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="m-3 rounded-md border border-sidebar-border p-3 font-mono text-[10.5px] uppercase tracking-wider">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <nav className="space-y-0.5 px-3 pt-2">
+            {NAV.map((n) => (
+              <Link key={n.href} href={n.href} data-testid={"nav-" + (n.href.replace("/", "") || "home")}
+                className={cn("group flex items-center gap-2.5 rounded-md px-3 py-2 text-[13px] transition-colors", isActive(n.href) ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_2px_0_0_hsl(var(--sidebar-primary))]" : "opacity-75 hover:bg-sidebar-accent/60 hover:opacity-100", n.href === "/security" && "mt-4")}>
+                <n.icon className={cn("size-4", isActive(n.href) && "text-sidebar-primary")} />
+                {n.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="mt-3 flex flex-1 flex-col px-3 pb-2">
+            <StickyNotePad className="flex-1" />
+          </div>
+        </div>
+        <div className="m-3 shrink-0 rounded-md border border-sidebar-border p-3 font-mono text-[10.5px] uppercase tracking-wider">
           <div className="flex items-center justify-between"><span className="opacity-60">Mode</span><span className={offline ? "text-sidebar-primary" : ""}>{offline ? "Offline mode" : "Online"}</span></div>
           <div className="mt-1 flex items-center justify-between"><span className="opacity-60">API</span><span className="flex items-center gap-1.5"><Dot tone={apiTone} />{offline ? "disabled" : health.isError ? "down" : health.data ? "ok" : "..."}</span></div>
           <div className="mt-1 flex items-center justify-between"><span className="opacity-60">Signing</span><span>in-browser</span></div>
@@ -224,10 +354,20 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className="whitespace-nowrap font-display text-[18px] font-bold leading-tight sm:text-[24px]">{APP_NAME}</span>
               <span className="truncate text-[11px] text-muted-foreground sm:text-[11.5px]">Created by <span className="font-semibold text-foreground">{APP_CREATOR}</span></span>
             </Link>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               <KeyChip />
               <ModeToggle />
-              <button type="button" onClick={() => setSettings(true)} data-testid="button-settings" className="grid size-8 place-items-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground" title="Settings"><Settings2 className="size-4" /></button>
+              <button
+                type="button"
+                onClick={() => setMobileNotes(true)}
+                data-testid="button-mobile-sticky-note"
+                className="grid size-8 shrink-0 place-items-center rounded-md border border-amber-400/70 bg-amber-100 text-amber-950 hover:bg-amber-200 lg:hidden"
+                title="Sticky Note"
+                aria-label="Open sticky note"
+              >
+                <StickyNote className="size-4" />
+              </button>
+              <button type="button" onClick={() => setSettings(true)} data-testid="button-settings" className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground" title="Settings"><Settings2 className="size-4" /></button>
             </div>
           </div>
           <nav aria-label="Workbench pages" className="flex flex-wrap gap-1 px-3 pb-2 lg:hidden">
@@ -237,11 +377,23 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
         </header>
         <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 md:px-6">
+          <Suspense fallback={null}>
+            <MultiDonationBanner />
+          </Suspense>
           {children}
           <Footer />
         </main>
       </div>
       <SettingsDialog open={settings} onOpenChange={setSettings} />
+      <Dialog open={mobileNotes} onOpenChange={setMobileNotes}>
+        <DialogContent className="max-w-sm p-3">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Sticky Note</DialogTitle>
+            <DialogDescription>Browser-local scratchpad for non-secret notes.</DialogDescription>
+          </DialogHeader>
+          <StickyNotePad className="min-h-[240px]" />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import jsQR from "jsqr";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("psw.offlineMode", "1"));
@@ -85,6 +86,97 @@ test("public tool fields have persistent labels and interpretation choices annou
   await expect(page.getByTestId("filter-all")).toHaveAttribute("aria-pressed", "false");
 });
 
+test("donation footer shows its prominent address and scannable QR code", async ({ page }) => {
+  const expectedAddress = "bc1qkk8frt2g4qaqclckc2nhu90kwfxra8lkpmt423";
+  const donation = page.getByRole("region", { name: "Donation address" });
+  await expect(donation).toBeVisible();
+  await expect(donation).toContainText("DONATION ADDRESS");
+  await expect(donation.getByTestId("text-donation-address")).toHaveText(expectedAddress);
+  const qrContainer = donation.getByTestId("donation-qr");
+  const qrSvg = qrContainer.locator("svg");
+  await expect(qrSvg).toBeVisible();
+  await expect(donation.getByTestId("button-copy-donation-address")).toBeVisible();
+
+  const qrSnapshot = await qrSvg.evaluate(async (svg) => {
+    const rect = svg.getBoundingClientRect();
+    const viewBox = svg.getAttribute("viewBox") ?? "";
+    const [, , vbWidth = 0, vbHeight = 0] = viewBox.split(/\s+/).map(Number);
+    const paths = Array.from(svg.querySelectorAll("path"));
+    const bgFill = paths[0]?.getAttribute("fill") ?? "";
+    const fgFill = paths[1]?.getAttribute("fill") ?? "";
+
+    const serialized = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Failed to rasterize donation QR SVG"));
+        el.src = url;
+      });
+      const width = Math.round(rect.width);
+      const height = Math.round(rect.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("2D canvas context unavailable");
+      ctx.drawImage(img, 0, 0, width, height);
+      const imageData = ctx.getImageData(0, 0, width, height);
+      return {
+        width,
+        height,
+        vbWidth,
+        vbHeight,
+        bgFill,
+        fgFill,
+        rgba: Array.from(imageData.data),
+      };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+
+  expect(qrSnapshot.width).toBeGreaterThanOrEqual(72);
+  expect(qrSnapshot.height).toBe(qrSnapshot.width);
+  expect(qrSnapshot.vbWidth).toBeGreaterThan(29);
+  expect(qrSnapshot.vbHeight).toBe(qrSnapshot.vbWidth);
+  expect(qrSnapshot.bgFill.toLowerCase()).toBe("#ffffff");
+  expect(qrSnapshot.fgFill.toLowerCase()).toBe("#000000");
+
+  // Verify the 4-module white quiet zone on all four sides and black finder pattern immediately inside it.
+  const quietZonePx = Math.floor((4 / qrSnapshot.vbWidth) * qrSnapshot.width);
+  expect(quietZonePx).toBeGreaterThanOrEqual(6);
+  const pixelAt = (x: number, y: number) => {
+    const idx = (y * qrSnapshot.width + x) * 4;
+    return [qrSnapshot.rgba[idx], qrSnapshot.rgba[idx + 1], qrSnapshot.rgba[idx + 2], qrSnapshot.rgba[idx + 3]];
+  };
+  for (let y = 0; y < qrSnapshot.height; y++) {
+    for (let x = 0; x < qrSnapshot.width; x++) {
+      const inQuietZone =
+        x < quietZonePx ||
+        x >= qrSnapshot.width - quietZonePx ||
+        y < quietZonePx ||
+        y >= qrSnapshot.height - quietZonePx;
+      if (inQuietZone) {
+        const [r, g, b, a] = pixelAt(x, y);
+        expect([r, g, b, a], `quiet zone pixel (${x}, ${y}) should be pure white`).toEqual([255, 255, 255, 255]);
+      }
+    }
+  }
+  const finderCenter = quietZonePx + Math.floor(qrSnapshot.width / qrSnapshot.vbWidth / 2);
+  expect(pixelAt(finderCenter, finderCenter)).toEqual([0, 0, 0, 255]);
+
+  // Decode the rendered pixels to confirm a real QR scanner reads the exact bare address.
+  const decoded = jsQR(new Uint8ClampedArray(qrSnapshot.rgba), qrSnapshot.width, qrSnapshot.height);
+  expect(decoded?.data).toBe(expectedAddress);
+
+  // Confirm white container contrast is preserved in dark theme.
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expect(qrContainer).toHaveCSS("background-color", "rgb(255, 255, 255)");
+});
+
 test("manual UTXO fields and removal stay correctly named after adding and deleting inputs", async ({ page }) => {
   await page.getByTestId("nav-build").click();
   await expect(page.getByLabel("Private key", { exact: true })).toBeVisible();
@@ -160,6 +252,11 @@ test("practice keeps its transaction across tabs and decoder rows expand with En
   await expect(page.getByTestId("button-annot-labelled")).toHaveAttribute("aria-pressed", "false");
   await page.getByTestId("button-open-decoder").click();
   await expect(page.getByRole("heading", { name: "Read every byte" })).toBeVisible();
+  await expect(page.getByTestId("decoded-public-keys")).toContainText("Public keys found");
+  await expect(page.getByTestId("decoded-public-key-0")).toContainText("Public key 1");
+  await expect(page.getByTestId("decoded-public-key-0")).toContainText("Found in input #0");
+  await expect(page.getByTestId("text-decoded-public-key-0")).toHaveText(/^(02|03)[0-9a-f]{64}$/i);
+  await expect(page.getByTestId("button-copy-decoded-public-key-0")).toBeVisible();
   const expansion = page.locator('table button[aria-expanded]').first();
   await expect(expansion).toHaveAttribute("aria-expanded", "false");
   await expansion.focus();

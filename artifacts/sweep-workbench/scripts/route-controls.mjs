@@ -21,6 +21,7 @@ export const routeControls = new Map([
   ['/keys', [{ name: 'Key conversion input', selector: 'textarea[data-testid="input-private-key"]' }]],
   ['/encrypt', [{ name: 'Local encryption input', selector: 'textarea[data-testid="input-encryption-data"]' }]],
   ['/practice', [{ name: 'Start practice button', selector: 'button[data-testid="button-start-practice"]' }]],
+  ['/hunting', [{ name: 'Key hunting overview tab', selector: 'button[data-testid="tab-hunt-overview"]' }]],
   ['/security', []],
   ['/legal', []],
 ]);
